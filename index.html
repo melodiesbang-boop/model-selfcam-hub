@@ -479,6 +479,19 @@
         </form>
       </div>
 
+      <div id="productMergeBar" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+        <div class="text-xs text-amber-900">
+          <span class="font-bold">나뉜 캠페인 합치기</span>
+          <span class="text-amber-700 ml-1">메일 제목 오타·공백 등으로 나뉜 캠페인의 지원자를 하나로 통합합니다.</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="mergeSourceProduct" class="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-800"></select>
+          <span class="text-xs font-bold text-amber-800">→</span>
+          <select id="mergeTargetProduct" class="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-800"></select>
+          <button id="btnMergeProducts" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition">캠페인 합치기</button>
+        </div>
+      </div>
+
       <div id="productCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
   </main>
@@ -748,6 +761,11 @@
         <button id="btnCloseBackupModal" type="button" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <p class="text-xs text-slate-600 leading-relaxed">모든 데이터는 현재 브라우저에 자동 저장되며, 추후 서버/노션 연동이 쉽도록 표준 구조로 관리됩니다. 노션 DB에는 <strong>노션용 CSV</strong> 내보내기 파일을 그대로 가져올 수 있습니다.</p>
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+        <label for="importTargetProduct" class="block text-xs font-semibold text-slate-700">외부 JSON 가져오기 시 대상 캠페인</label>
+        <select id="importTargetProduct" class="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800"></select>
+        <p class="text-[11px] text-slate-500">지원자 배열 JSON을 가져올 때 모든 지원자를 선택한 캠페인 하나로 통합합니다. (전체 백업 JSON은 기존 캠페인 구성을 유지합니다)</p>
+      </div>
       <div class="flex flex-wrap gap-2">
         <button id="btnExportJson" type="button" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">JSON 백업 다운로드</button>
         <label class="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer">
@@ -1490,7 +1508,7 @@ function doPost(e) {
         const url = typeof l === 'string' ? l.trim() : String(l.url || '').trim();
         const title = typeof l === 'string' ? '링크' : String(l.title || l.label || '링크').trim();
         if (!url || /^(mailto:|tel:)/i.test(url)) return;
-        if (/^(다운로드|MYBOX\s*저장)$/i.test(title)) return;
+        if (/^(다운로드|파일\s*다운로드|MYBOX\s*저장)$/i.test(title)) return;
         if (seen.has(url)) return;
         seen.add(url);
         out.push({ title: title || '링크', url });
@@ -1680,17 +1698,37 @@ function doPost(e) {
       const globalSel = document.getElementById('globalProductFilter');
       const fieldSel = document.getElementById('fieldProduct');
       const parserSel = document.getElementById('parserDefaultProduct');
+      const importSel = document.getElementById('importTargetProduct');
+      const mergeSrcSel = document.getElementById('mergeSourceProduct');
+      const mergeTgtSel = document.getElementById('mergeTargetProduct');
       const currentGlobal = state.productFilter;
 
       globalSel.innerHTML = '<option value="ALL">전체 제품</option>';
       fieldSel.innerHTML = '';
       parserSel.innerHTML = '';
+      if (importSel) importSel.innerHTML = '';
+      if (mergeSrcSel) mergeSrcSel.innerHTML = '<option value="__ALL_OTHERS__">대상 외 모든 캠페인</option>';
+      if (mergeTgtSel) mergeTgtSel.innerHTML = '';
 
       state.products.forEach(p => {
         globalSel.add(new Option(p.name, p.name));
         fieldSel.add(new Option(p.name, p.name));
         parserSel.add(new Option(p.name, p.name));
+        if (importSel) importSel.add(new Option(p.name, p.name));
+        if (mergeSrcSel) mergeSrcSel.add(new Option(p.name, p.name));
+        if (mergeTgtSel) mergeTgtSel.add(new Option(p.name, p.name));
       });
+
+      if (importSel) {
+        importSel.add(new Option('JSON 내부 제품명/제목 [말머리] 그대로 사용', '__AUTO__'));
+        if (currentGlobal !== 'ALL' && state.products.some(p => p.name === currentGlobal)) {
+          importSel.value = currentGlobal;
+        } else if (state.products.length) {
+          importSel.value = state.products[0].name;
+        } else {
+          importSel.value = '__AUTO__';
+        }
+      }
 
       if ([...globalSel.options].some(o => o.value === currentGlobal)) {
         globalSel.value = currentGlobal;
@@ -2305,6 +2343,14 @@ function doPost(e) {
     let deletingProductId = null;
 
     function renderProducts() {
+      const mergeBar = document.getElementById('productMergeBar');
+      if (mergeBar) {
+        if (state.products.length > 1) {
+          mergeBar.classList.remove('hidden');
+        } else {
+          mergeBar.classList.add('hidden');
+        }
+      }
       const grid = document.getElementById('productCardsGrid');
       if (!state.products.length) {
         grid.innerHTML = '<div class="col-span-full py-10 text-center text-sm text-slate-400">등록된 제품/캠페인이 없습니다. 상단에서 새 캠페인을 추가하세요.</div>';
@@ -3510,7 +3556,42 @@ function doPost(e) {
         pushToGoogleSheet(false);
       });
 
-      document.getElementById('btnOpenBackupModal').addEventListener('click', () => backupModal.classList.remove('hidden'));
+      document.getElementById('btnMergeProducts').addEventListener('click', () => {
+        const src = document.getElementById('mergeSourceProduct').value;
+        const tgt = document.getElementById('mergeTargetProduct').value;
+        if (!tgt) return;
+        if (src === tgt) {
+          showToast('합칠 캠페인과 대상 캠페인이 같습니다.', 'warn');
+          return;
+        }
+        const sourceNames = src === '__ALL_OTHERS__'
+          ? state.products.filter(p => p.name !== tgt).map(p => p.name)
+          : [src];
+        if (!sourceNames.length) {
+          showToast('합칠 다른 캠페인이 없습니다.', 'info');
+          return;
+        }
+        let movedCount = 0;
+        state.applicants.forEach(a => {
+          if (sourceNames.includes(a.product)) {
+            a.product = tgt;
+            movedCount++;
+          }
+        });
+        state.products = state.products.filter(p => !sourceNames.includes(p.name));
+        if (sourceNames.includes(state.productFilter)) {
+          state.productFilter = tgt;
+        }
+        saveState();
+        syncProductDropdowns();
+        renderProducts();
+        showToast(`${sourceNames.length}개 캠페인(지원자 ${movedCount}명)을 "${tgt}"(으)로 합쳤습니다.`, 'success');
+      });
+
+      document.getElementById('btnOpenBackupModal').addEventListener('click', () => {
+        syncProductDropdowns();
+        backupModal.classList.remove('hidden');
+      });
       document.getElementById('btnCloseBackupModal').addEventListener('click', () => backupModal.classList.add('hidden'));
 
       function downloadJsonBackup() {
@@ -3548,7 +3629,14 @@ function doPost(e) {
             const data = JSON.parse(ev.target.result);
             const arr = Array.isArray(data) ? data : (Array.isArray(data.applicants) ? data.applicants : null);
             if (arr) {
-              const normalized = arr.map(normalizeApplicant);
+              const targetProd = Array.isArray(data)
+                ? (document.getElementById('importTargetProduct')?.value || '__AUTO__')
+                : '__AUTO__';
+              const normalized = arr.map(item => {
+                const n = normalizeApplicant(item);
+                if (Array.isArray(data) && targetProd !== '__AUTO__') n.product = targetProd;
+                return n;
+              });
               if (Array.isArray(data)) {
                 const newOnes = [];
                 normalized.forEach(a => {
@@ -3558,11 +3646,13 @@ function doPost(e) {
                   const fId = extractDriveFolderId(a.myDriveUrl);
                   const normName = a.name.replace(/\s+/g, '');
                   const existing = (fId && state.applicants.find(x => extractDriveFolderId(x.myDriveUrl) === fId))
-                    || state.applicants.find(x => x.product === a.product && x.name.replace(/\s+/g, '') === normName && (!x.phone || !a.phone || x.phone === a.phone));
+                    || state.applicants.find(x => x.name.replace(/\s+/g, '') === normName && (!x.phone || !a.phone || x.phone === a.phone));
                   if (existing) {
+                    if (targetProd !== '__AUTO__') existing.product = targetProd;
                     if (a.gender !== '미상') existing.gender = a.gender;
                     if (a.myDriveUrl) existing.myDriveUrl = a.myDriveUrl;
                     if (a.mailLinks && a.mailLinks.length) existing.mailLinks = a.mailLinks;
+                    if (a.bodyText) existing.bodyText = a.bodyText;
                     if (!existing.phone && a.phone) existing.phone = a.phone;
                     if (!existing.age && a.age) existing.age = a.age;
                     if (a.notes && !(existing.notes || '').includes(a.notes)) {

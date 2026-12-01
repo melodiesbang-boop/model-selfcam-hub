@@ -1,0 +1,3127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>셀프캠 · 모델 파이프라인 & 소재 관리 대시보드</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .kanban-scroll::-webkit-scrollbar { height: 8px; }
+    .kanban-scroll::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 9999px; }
+    .kanban-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 9999px; }
+    .kanban-col-scroll::-webkit-scrollbar { width: 5px; }
+    .kanban-col-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="clapperboard" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">셀프캠 · 모델 파이프라인 허브</h1>
+          <p class="text-xs text-slate-500">사전 선별(모집~확정) · 최종 협업(계약~입금) · 매체범위/사용기간 관리</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnOpenMailParser" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 text-xs sm:text-sm font-semibold transition">
+          <i data-lucide="mail-plus" class="w-4 h-4"></i>
+          <span>메일플러그 일괄 파싱</span>
+        </button>
+        <button id="btnOpenAddModal" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-xs sm:text-sm font-semibold shadow-sm transition">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>지원자 등록</span>
+        </button>
+        <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-medium transition" title="노션(Notion) DB 가져오기 호환 CSV">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">노션용 CSV</span>
+        </button>
+        <button id="btnQuickExportJson" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-xs sm:text-sm font-semibold transition" title="전체 데이터·사진 JSON 백업 다운로드">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>JSON 백업</span>
+        </button>
+        <button id="btnOpenSheetSync" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition" title="구글 시트 실시간 DB 연동">
+          <span id="sheetStatusDot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+          <span>시트 연동</span>
+        </button>
+        <button id="btnOpenBackupModal" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-medium transition" title="JSON 복원 및 초기화">
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span class="hidden md:inline">복원</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs & Global Product Filter -->
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 py-2 bg-slate-50/70">
+      <nav class="flex items-center gap-1 overflow-x-auto" aria-label="주요 메뉴">
+        <button data-tab="dashboard" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">대시보드</button>
+        <button data-tab="screening" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">사전 선별 (모집~확정)</button>
+        <button data-tab="kanban" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">최종 협업 (계약~입금)</button>
+        <button data-tab="table" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">확정 모델 DB</button>
+        <button data-tab="products" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">제품 / 캠페인 관리</button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <label for="globalProductFilter" class="text-xs font-medium text-slate-500">제품 필터:</label>
+        <select id="globalProductFilter" class="text-xs sm:text-sm bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="ALL">전체 제품</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="view-dashboard" class="space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">총 등록 지원자 / 모델</span>
+            <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="users" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-2">0명</p>
+          <p id="kpiTotalSub" class="text-xs text-slate-500 mt-1">분류 대기 0명</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">제작 진행중 (계약~최종납품)</span>
+            <span class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center"><i data-lucide="video" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpiInProgress" class="text-2xl font-bold text-slate-900 mt-2">0명</p>
+          <p id="kpiInProgressSub" class="text-xs text-slate-500 mt-1">1차·피드백 단계 0명</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">소재 사용기간 관리</span>
+            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="calendar-clock" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpiActiveRights" class="text-2xl font-bold text-slate-900 mt-2">0건</p>
+          <p id="kpiExpiringSub" class="text-xs text-amber-600 font-medium mt-1">만료 임박(14일 이내) 0건</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">정산 대기 금액</span>
+            <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><i data-lucide="wallet" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpiPendingPay" class="text-2xl font-bold text-slate-900 mt-2">0원</p>
+          <p id="kpiPaidSub" class="text-xs text-slate-500 mt-1">입금 완료 0원</p>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-800">전체 공정 현황 (선별 → 최종 협업)</h2>
+            <span class="text-xs text-slate-400">모집~확정 | 최종계약~입금</span>
+          </div>
+          <div class="relative h-72">
+            <canvas id="stageChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-800">성별 · 연령대 소스 분포</h2>
+            <span class="text-xs text-slate-400">타겟 소재 매칭용</span>
+          </div>
+          <div class="relative h-72">
+            <canvas id="demoChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expiring / Active Usage Rights Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">광고소재 계약 · 사용기간 & 매체범위 모니터링</h2>
+            <p class="text-xs text-slate-500">계약 시작/만료일 기준 만료 임박 인원을 우선 표시하며, 자사몰 한정 여부를 한눈에 확인합니다.</p>
+          </div>
+          <button id="btnGoToDbFromDash" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">전체 DB 보기 →</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2.5 px-4 font-semibold">이름 (나이/성별)</th>
+                <th class="py-2.5 px-4 font-semibold">제품/캠페인</th>
+                <th class="py-2.5 px-4 font-semibold">구분 / 매체범위</th>
+                <th class="py-2.5 px-4 font-semibold">현재 단계</th>
+                <th class="py-2.5 px-4 font-semibold">사용 기간</th>
+                <th class="py-2.5 px-4 font-semibold">만료 D-Day</th>
+                <th class="py-2.5 px-4 font-semibold text-right">상세/피드백</th>
+              </tr>
+            </thead>
+            <tbody id="dashRightsBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2A: PRE-SELECTION SCREENING (모집 -> 분류 -> 후보 -> 컨택 -> 확정) -->
+    <section id="view-screening" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="screeningSearch" type="text" placeholder="지원자 이름, 태그, 특이사항 검색..." class="pl-9 pr-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 w-52 sm:w-64" />
+          </div>
+          <select id="screeningGenderFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">성별 전체</option>
+            <option value="여성">여성</option>
+            <option value="남성">남성</option>
+            <option value="미상">미상</option>
+          </select>
+          <select id="screeningAgeFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">연령대 전체</option>
+            <option value="20">20대 이하</option>
+            <option value="30">30대</option>
+            <option value="40">40대</option>
+            <option value="50">50대 이상</option>
+          </select>
+        </div>
+        <p class="text-xs text-slate-500">카드 <strong>1번 클릭: 선택(일괄 이동·삭제)</strong> · <strong>더블클릭: 상세 열기</strong> · <strong>드래그: 단계 이동</strong></p>
+      </div>
+
+      <div id="screeningBulkBar" class="hidden flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2.5">
+        <div class="flex items-center gap-3">
+          <span id="screeningBulkCount" class="text-xs font-bold text-indigo-900">0명 선택됨</span>
+          <button id="btnScreeningClearSel" type="button" class="text-xs text-indigo-600 hover:underline">선택 해제</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="screeningBulkStage" class="text-xs border border-indigo-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 font-semibold"></select>
+          <button id="btnScreeningBulkMove" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">선택 일괄 이동</button>
+          <button id="btnScreeningBulkDelAsk" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">선택 삭제</button>
+          <div id="screeningBulkDelConfirmWrap" class="hidden items-center gap-1.5">
+            <span class="text-xs text-rose-700 font-semibold">삭제할까요?</span>
+            <button id="btnScreeningBulkDelConfirm" type="button" class="px-2 py-1 rounded bg-rose-700 text-white text-xs font-bold">확인</button>
+            <button id="btnScreeningBulkDelCancel" type="button" class="px-2 py-1 rounded bg-white border border-slate-300 text-xs">취소</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="screeningBoard" class="space-y-5 pb-6"></div>
+    </section>
+
+    <!-- TAB 2B: FINAL COLLABORATION PIPELINE (최종계약 -> 입금) -->
+    <section id="view-kanban" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+            <button id="btnCollabModeBoard" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-indigo-700 shadow-xs">보드 보기</button>
+            <button id="btnCollabModeTable" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900">표 보기</button>
+          </div>
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="kanbanSearch" type="text" placeholder="확정 모델 이름, 특이사항..." class="pl-9 pr-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44 sm:w-56" />
+          </div>
+          <select id="kanbanGenderFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700">
+            <option value="ALL">성별 전체</option>
+            <option value="여성">여성</option>
+            <option value="남성">남성</option>
+            <option value="미상">미상</option>
+          </select>
+          <select id="kanbanAgeFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700">
+            <option value="ALL">연령대 전체</option>
+            <option value="20">20대 이하</option>
+            <option value="30">30대</option>
+            <option value="40">40대</option>
+            <option value="50">50대 이상</option>
+          </select>
+          <select id="kanbanScopeFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700">
+            <option value="ALL">매체범위 전체</option>
+            <option value="전체매체">전체매체</option>
+            <option value="자사몰한정">자사몰 한정</option>
+          </select>
+          <select id="kanbanSortFilter" class="text-xs sm:text-sm border border-indigo-200 bg-indigo-50/60 text-indigo-800 font-semibold rounded-lg px-2.5 py-1.5">
+            <option value="DEFAULT">정렬: 기본순</option>
+            <option value="STAGE">진행 단계순</option>
+            <option value="EXPIRY">만료일 임박순</option>
+            <option value="NAME">이름 가나다순</option>
+            <option value="AGE_ASC">나이 적은순</option>
+            <option value="AGE_DESC">나이 많은순</option>
+            <option value="FEE_DESC">단가 높은순</option>
+          </select>
+        </div>
+        <p class="text-xs text-slate-500"><strong>1번 클릭: 선택</strong> · <strong>더블클릭: 상세 열기</strong></p>
+      </div>
+
+      <div id="kanbanBulkBar" class="hidden flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2.5">
+        <div class="flex items-center gap-3">
+          <span id="kanbanBulkCount" class="text-xs font-bold text-indigo-900">0명 선택됨</span>
+          <button id="btnKanbanClearSel" type="button" class="text-xs text-indigo-600 hover:underline">선택 해제</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="kanbanBulkStage" class="text-xs border border-indigo-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 font-semibold"></select>
+          <button id="btnKanbanBulkMove" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">선택 일괄 이동</button>
+          <button id="btnKanbanBulkDelAsk" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">선택 삭제</button>
+          <div id="kanbanBulkDelConfirmWrap" class="hidden items-center gap-1.5">
+            <span class="text-xs text-rose-700 font-semibold">삭제할까요?</span>
+            <button id="btnKanbanBulkDelConfirm" type="button" class="px-2 py-1 rounded bg-rose-700 text-white text-xs font-bold">확인</button>
+            <button id="btnKanbanBulkDelCancel" type="button" class="px-2 py-1 rounded bg-white border border-slate-300 text-xs">취소</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="kanbanBoard" class="kanban-scroll flex gap-3 overflow-x-auto pb-3 items-start"></div>
+
+      <!-- Final Collab Table Mode -->
+      <div id="kanbanTableWrap" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2.5 px-3 font-semibold">이름 (나이/성별)</th>
+                <th class="py-2.5 px-3 font-semibold">제품 / 매체범위</th>
+                <th class="py-2.5 px-3 font-semibold">진행 단계</th>
+                <th class="py-2.5 px-3 font-semibold">사용기간</th>
+                <th class="py-2.5 px-3 font-semibold">1차·최종 납품 링크</th>
+                <th class="py-2.5 px-3 font-semibold">단가 / 입금</th>
+                <th class="py-2.5 px-3 font-semibold text-right">상세</th>
+              </tr>
+            </thead>
+            <tbody id="kanbanTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Bottom Workspace Panel (matching reference board layout) -->
+      <div id="collabWorkspacePanel" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 id="wsTitle" class="text-base font-bold text-slate-900">-</h3>
+              <p id="wsNextAction" class="text-xs text-slate-500 mt-0.5">-</p>
+            </div>
+            <button id="btnWsOpenModal" type="button" class="text-xs font-semibold text-indigo-600 hover:underline">인물 상세</button>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-500">
+            <span id="wsTemplateLabel" class="font-semibold text-slate-700">문자·카톡 안내 문구</span>
+            <span id="wsPhoneLabel" class="font-mono">-</span>
+          </div>
+          <textarea id="wsMessageText" rows="4" class="w-full text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnWsCopyMsg" type="button" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">문구 복사</button>
+            <button id="btnWsNextStage" type="button" class="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">다음 단계로 이동 →</button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <h3 class="text-base font-bold text-slate-900">납품 · 피드백</h3>
+          <div>
+            <label for="wsFirstLink" class="block text-xs font-semibold text-slate-700 mb-1">1차 납품 드라이브 링크</label>
+            <input id="wsFirstLink" type="url" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="https://drive.google.com/..." />
+          </div>
+          <div>
+            <label for="wsFeedbackNote" class="block text-xs font-semibold text-slate-700 mb-1">피드백 메모</label>
+            <textarea id="wsFeedbackNote" rows="3" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="피드백이나 수정 요청 사항을 입력하세요..."></textarea>
+          </div>
+          <div>
+            <label for="wsFinalLink" class="block text-xs font-semibold text-slate-700 mb-1">최종 납품 드라이브 링크</label>
+            <input id="wsFinalLink" type="url" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="https://drive.google.com/..." />
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-[11px] text-slate-400">입력 후 저장 버튼을 누르면 반영됩니다.</span>
+            <button id="btnWsSaveDelivery" type="button" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">납품·피드백 저장</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: APPLICANT DB TABLE -->
+    <section id="view-table" class="hidden space-y-4">
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="tableSearch" type="text" placeholder="이름, 연락처, 태그, 특이사항, 제품명 검색..." class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <select id="tablePoolFilter" class="text-xs sm:text-sm border border-indigo-200 bg-indigo-50/70 text-indigo-800 font-semibold rounded-lg px-2.5 py-1.5">
+            <option value="CONFIRMED">최종 협업 확정만</option>
+            <option value="SCREENING">사전 선별중만</option>
+            <option value="ALL">전체 보기</option>
+          </select>
+          <select id="tableStageFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">단계 전체</option>
+          </select>
+          <select id="tableGenderFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">성별 전체</option>
+            <option value="여성">여성</option>
+            <option value="남성">남성</option>
+            <option value="미상">미상</option>
+          </select>
+          <select id="tableScopeFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">매체범위 전체</option>
+            <option value="전체매체">전체매체</option>
+            <option value="자사몰한정">자사몰 한정</option>
+          </select>
+          <select id="tableAgeFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">연령대 전체</option>
+            <option value="20">20대 이하</option>
+            <option value="30">30대</option>
+            <option value="40">40대</option>
+            <option value="50">50대 이상</option>
+          </select>
+          <select id="tableUsageFilter" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <option value="ALL">사용기간 전체</option>
+            <option value="ACTIVE">사용중</option>
+            <option value="EXPIRING">만료임박 (14일 이내)</option>
+            <option value="EXPIRED">만료됨</option>
+          </select>
+          <select id="tableSortFilter" class="text-xs sm:text-sm border border-indigo-200 bg-indigo-50/60 text-indigo-800 font-semibold rounded-lg px-2.5 py-1.5">
+            <option value="DEFAULT">정렬: 기본순</option>
+            <option value="STAGE">진행 단계순</option>
+            <option value="EXPIRY">만료일 임박순</option>
+            <option value="NAME">이름 가나다순</option>
+            <option value="AGE_ASC">나이 적은순</option>
+            <option value="AGE_DESC">나이 많은순</option>
+            <option value="FEE_DESC">단가 높은순</option>
+          </select>
+        </div>
+
+        <!-- Bulk Action Bar -->
+        <div id="bulkActionBar" class="hidden flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+          <span id="bulkSelectedCount" class="text-xs font-semibold text-indigo-800">0명 선택됨</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="bulkStageSelect" class="text-xs border border-indigo-200 rounded-md px-2 py-1 bg-white text-slate-700"></select>
+            <button id="btnBulkMoveStage" type="button" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">선택 일괄 단계 이동</button>
+            <button id="btnBulkDeleteAsk" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">선택 삭제</button>
+            <div id="bulkDeleteConfirmWrap" class="hidden items-center gap-1.5">
+              <span class="text-xs text-rose-700 font-semibold">정말 삭제할까요?</span>
+              <button id="btnBulkDeleteConfirm" type="button" class="px-2 py-1 rounded bg-rose-700 text-white text-xs font-bold">확인</button>
+              <button id="btnBulkDeleteCancel" type="button" class="px-2 py-1 rounded bg-white border border-slate-300 text-slate-700 text-xs">취소</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2.5 px-3 w-8"><input id="selectAllRows" type="checkbox" class="rounded border-slate-300" aria-label="전체 선택" /></th>
+                <th class="py-2.5 px-3 font-semibold">제품 / 구분</th>
+                <th class="py-2.5 px-3 font-semibold">이름 (나이/성별)</th>
+                <th class="py-2.5 px-3 font-semibold">연락처</th>
+                <th class="py-2.5 px-3 font-semibold min-w-[200px]">특이사항 & 태그</th>
+                <th class="py-2.5 px-3 font-semibold">진행 단계</th>
+                <th class="py-2.5 px-3 font-semibold">매체 / 사용기간</th>
+                <th class="py-2.5 px-3 font-semibold">단가 / 계약서</th>
+                <th class="py-2.5 px-3 font-semibold text-right">상세/피드백</th>
+              </tr>
+            </thead>
+            <tbody id="dbTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PRODUCTS / CAMPAIGNS -->
+    <section id="view-products" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-slate-800">제품 · 캠페인별 셀프캠 운영 현황</h2>
+          <p class="text-xs text-slate-500">여러 제품에 걸쳐 주기적으로 진행하는 모집/제작 캠페인을 관리합니다.</p>
+        </div>
+        <form id="addProductForm" class="flex flex-wrap items-center gap-2">
+          <input id="newProductName" type="text" placeholder="새 제품/캠페인명 (예: 콜라겐 젤리)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 w-52 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+          <input id="newProductTarget" type="number" min="1" value="10" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 w-20 focus:outline-none focus:ring-2 focus:ring-indigo-500" title="목표 인원" />
+          <input id="newProductDays" type="number" min="30" value="180" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 w-24 focus:outline-none focus:ring-2 focus:ring-indigo-500" title="기본 소재 사용일수" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition">+ 캠페인 추가</button>
+        </form>
+      </div>
+
+      <div id="productCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+  </main>
+
+  <!-- MODAL 1: ADD / EDIT APPLICANT (WITH TAGS, MEDIA SCOPE, FEEDBACK HISTORY, CONTRACT) -->
+  <div id="applicantModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[92vh] overflow-y-auto">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <h3 id="applicantModalTitle" class="text-base font-bold text-slate-900">지원자 / 모델 등록</h3>
+        <button id="btnCloseApplicantModal" type="button" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <form id="applicantForm" class="p-5 space-y-4">
+        <input type="hidden" id="editApplicantId" />
+        <input type="hidden" id="fieldPhotoData" />
+
+        <!-- Face Photo Upload / Paste -->
+        <div id="photoDropZone" class="flex flex-wrap items-center gap-4 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-3">
+          <div id="modalPhotoPreview" class="w-16 h-16 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200">
+            <i data-lucide="camera" class="w-6 h-6"></i>
+          </div>
+          <div class="flex-1 min-w-[200px] space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer">
+                사진 파일 선택
+                <input id="fieldPhotoFile" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btnClearPhoto" type="button" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 hover:bg-slate-100">사진 삭제</button>
+              <span class="text-[11px] text-slate-500">또는 모달에서 <strong>Ctrl+V</strong>로 캡처 붙여넣기</span>
+            </div>
+            <input id="fieldPhotoUrl" type="url" class="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="또는 이미지 URL 붙여넣기 (https://...)" />
+          </div>
+        </div>
+
+        <!-- Basic Info -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label for="fieldName" class="block text-xs font-semibold text-slate-700 mb-1">이름 *</label>
+            <input id="fieldName" type="text" required class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="예: 최다은" />
+          </div>
+          <div>
+            <label for="fieldAge" class="block text-xs font-semibold text-slate-700 mb-1">나이</label>
+            <input id="fieldAge" type="number" min="1" max="100" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="31" />
+          </div>
+          <div>
+            <label for="fieldGender" class="block text-xs font-semibold text-slate-700 mb-1">성별</label>
+            <select id="fieldGender" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="여성">여성</option>
+              <option value="남성">남성</option>
+              <option value="미상">미상</option>
+            </select>
+          </div>
+          <div>
+            <label for="fieldPhone" class="block text-xs font-semibold text-slate-700 mb-1">연락처</label>
+            <input id="fieldPhone" type="text" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="010-0000-0000" />
+          </div>
+        </div>
+
+        <!-- Product, Stage, Role Type, Media Scope -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label for="fieldProduct" class="block text-xs font-semibold text-slate-700 mb-1">제품 / 캠페인 *</label>
+            <select id="fieldProduct" required class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div>
+            <label for="fieldStage" class="block text-xs font-semibold text-slate-700 mb-1">진행 단계</label>
+            <select id="fieldStage" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div>
+            <label for="fieldModelType" class="block text-xs font-semibold text-slate-700 mb-1">구분</label>
+            <select id="fieldModelType" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="셀프캠">셀프캠</option>
+              <option value="상세페이지모델">상세페이지 모델</option>
+            </select>
+          </div>
+          <div>
+            <label for="fieldMediaScope" class="block text-xs font-semibold text-slate-700 mb-1">매체 활용 범위</label>
+            <select id="fieldMediaScope" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="전체매체">전체매체 (제한없음)</option>
+              <option value="자사몰한정">자사몰 한정</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Quick Feature Tags + Notes -->
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-700">특이사항 퀵 태그 (클릭하여 선택/해제)</span>
+            <div class="flex items-center gap-1">
+              <input id="customTagInput" type="text" placeholder="새 태그 입력..." class="text-xs border border-slate-200 rounded px-2 py-1 w-28 bg-white" />
+              <button id="btnAddCustomTag" type="button" class="text-xs px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 font-semibold text-slate-700">+ 추가</button>
+            </div>
+          </div>
+          <div id="quickTagContainer" class="flex flex-wrap gap-1.5"></div>
+          <textarea id="fieldNotes" rows="2" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="추가 특이사항 메모 (외모 톤, 조명, 촬영 스타일 등)"></textarea>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="fieldMyDriveUrl" class="block text-xs font-semibold text-slate-700 mb-1">내 구글 드라이브 폴더 링크 (1차 정리본)</label>
+            <input id="fieldMyDriveUrl" type="url" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="https://drive.google.com/drive/folders/..." />
+          </div>
+
+          <div class="bg-violet-50/50 rounded-xl p-3 border border-violet-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-violet-900">메일 내 드라이브 / 포트폴리오 링크 목록 (여러 건 등록 가능)</span>
+              <span id="mailLinksCountBadge" class="text-[11px] font-semibold text-violet-600">0건</span>
+            </div>
+            <div class="flex flex-wrap sm:flex-nowrap gap-2">
+              <input id="newMailLinkTitle" type="text" placeholder="제목 (예: 포트폴리오, 인스타)" class="w-full sm:w-44 text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <input id="newMailLinkUrl" type="url" placeholder="https://..." class="flex-1 min-w-[180px] text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <button id="btnAddMailLink" type="button" class="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold hover:bg-violet-700 shrink-0">+ 추가</button>
+            </div>
+            <ul id="mailLinksList" class="space-y-1 max-h-32 overflow-y-auto text-xs"></ul>
+          </div>
+        </div>
+
+        <!-- Collab-only Section (shown only for 최종계약 ~ 입금) -->
+        <div id="collabOnlySection" class="hidden space-y-4">
+        <!-- Contract Period & Settlement -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+          <div>
+            <label for="fieldStartDate" class="block text-xs font-semibold text-slate-700 mb-1">계약 · 사용 시작일</label>
+            <input id="fieldStartDate" type="date" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="fieldEndDate" class="block text-xs font-semibold text-slate-700 mb-1">소재 사용 만료일</label>
+            <input id="fieldEndDate" type="date" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="fieldFee" class="block text-xs font-semibold text-slate-700 mb-1">단가 / 계약금 (원)</label>
+            <input id="fieldFee" type="number" min="0" step="10000" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="200000" />
+          </div>
+          <div>
+            <label for="fieldPayStatus" class="block text-xs font-semibold text-slate-700 mb-1">입금 상태</label>
+            <select id="fieldPayStatus" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="미정">미정 (계약전)</option>
+              <option value="정산대기">정산대기</option>
+              <option value="입금완료">입금완료</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="fieldContractRef" class="block text-xs font-semibold text-slate-700 mb-1">계약서 1차 보관 (파일명 또는 드라이브 링크)</label>
+          <input id="fieldContractRef" type="text" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="예: 2026_손예지_계약서.pdf 또는 https://..." />
+        </div>
+
+        <!-- Feedback History Timeline -->
+        <div class="bg-indigo-50/50 rounded-xl p-3.5 border border-indigo-100 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-indigo-900">피드백 히스토리 (날짜별 누적 기록)</span>
+            <span id="feedbackCountBadge" class="text-[11px] font-semibold text-indigo-600">0건</span>
+          </div>
+          <div class="flex gap-2">
+            <input id="newFeedbackDate" type="date" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white" />
+            <input id="newFeedbackText" type="text" placeholder="산발적으로 들어온 피드백이나 수정 요청 내용을 입력하세요..." class="flex-1 text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btnAddFeedbackLog" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shrink-0">+ 기록</button>
+          </div>
+          <ul id="feedbackTimelineList" class="space-y-1.5 max-h-36 overflow-y-auto text-xs"></ul>
+        </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-4 border-t border-slate-200">
+          <div id="modalDeleteZone" class="hidden items-center gap-2">
+            <button id="btnDeleteSingleAsk" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-800">이 지원자 삭제</button>
+            <span id="modalDeleteConfirmWrap" class="hidden items-center gap-1.5">
+              <button id="btnDeleteSingleConfirm" type="button" class="px-2 py-1 rounded bg-rose-600 text-white text-xs font-bold">삭제 확인</button>
+              <button id="btnDeleteSingleCancel" type="button" class="px-2 py-1 rounded border border-slate-300 text-xs text-slate-600">취소</button>
+            </span>
+          </div>
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="btnCancelApplicantModal" type="button" class="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">저장하기</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: MAILPLUG BULK PARSER -->
+  <div id="mailParserModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">메일플러그 · Aside 일괄 등록</h3>
+          <p class="text-xs text-slate-500">메일플러그 <strong>Aside(사이드 패널)에서 추출한 JSON</strong>, 엑셀/시트 표(TSV), 또는 메일 제목 목록을 그대로 붙여넣으세요.</p>
+        </div>
+        <button id="btnCloseMailParser" type="button" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <label for="parserDefaultProduct" class="text-xs font-semibold text-slate-700">기본 제품명(제목에 없을 때):</label>
+            <select id="parserDefaultProduct" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"></select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-xs font-semibold cursor-pointer">
+              JSON 파일 불러오기
+              <input id="inputBulkJsonFile" type="file" accept=".json" class="hidden" />
+            </label>
+            <button id="btnCopyAsidePrompt" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-xs font-semibold">Aside 추출 프롬프트 복사</button>
+            <button id="btnLoadSampleMails" type="button" class="text-xs font-semibold text-slate-600 hover:text-slate-900">샘플 불러오기</button>
+          </div>
+        </div>
+
+        <textarea id="rawMailInput" rows="6" class="w-full text-xs sm:text-sm font-mono border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="메일플러그 메일 목록을 줄바꿈으로 붙여넣으세요.&#10;예시:&#10;별이와검빵 [받은 메일함] 항산화셀프캠 손예지 추가사진&#10;별이와검빵 [받은 메일함] 항산화셀프캠 손예지/49/01072171055&#10;최다은 [받은 메일함] [항산화셀프캠] 최다은/31/010-6672-3016"></textarea>
+
+        <div class="flex items-center justify-between">
+          <button id="btnRunMailParse" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 text-white text-xs sm:text-sm font-semibold hover:bg-amber-600 transition">
+            <i data-lucide="wand-2" class="w-4 h-4"></i>
+            <span>자동 추출 및 미리보기</span>
+          </button>
+          <span id="parsedCountLabel" class="text-xs font-semibold text-slate-600">추출 대기중</span>
+        </div>
+
+        <div id="parsedPreviewWrap" class="hidden border border-slate-200 rounded-xl overflow-hidden">
+          <div class="overflow-x-auto max-h-64">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0">
+                <tr>
+                  <th class="py-2 px-3">제품/캠페인</th>
+                  <th class="py-2 px-3">이름</th>
+                  <th class="py-2 px-3">나이</th>
+                  <th class="py-2 px-3">성별</th>
+                  <th class="py-2 px-3">특이사항 (수정 가능)</th>
+                  <th class="py-2 px-3">메일 내 URL / 내 드라이브</th>
+                </tr>
+              </thead>
+              <tbody id="parsedPreviewBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Drive Link Auto-Matcher (이름-성별-나이 일치 매칭) -->
+        <div class="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-bold text-emerald-900">내 구글 드라이브 링크 자동 매칭 (이름-성별-나이 기준)</h4>
+              <p class="text-[11px] text-emerald-700">내가 정리한 폴더명(예: <code class="bg-white px-1 rounded">고은별-여성-29 https://drive.google.com/...</code>) 목록을 붙여넣으면 현재 미리보기 및 기존 DB 인원에 자동 연결됩니다.</p>
+            </div>
+            <button id="btnMatchDriveLinks" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shrink-0">이름·성별·나이 자동 매칭</button>
+          </div>
+          <textarea id="driveLinksInput" rows="3" class="w-full text-xs font-mono border border-emerald-200 rounded-lg p-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="예시 (줄바꿈으로 여러 개 입력 가능):&#10;고은별-여-29 https://drive.google.com/drive/folders/abc123&#10;손예지_여성_49 | https://drive.google.com/drive/folders/xyz789"></textarea>
+          <p id="driveMatchResultLabel" class="text-[11px] font-semibold text-emerald-800"></p>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+        <button id="btnCancelMailParser" type="button" class="px-4 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">닫기</button>
+        <button id="btnImportParsed" type="button" disabled class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed">DB에 일괄 등록</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: BACKUP / CSV IMPORT / RESTORE -->
+  <div id="backupModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-bold text-slate-900">데이터 백업 · 가져오기 · 초기화</h3>
+        <button id="btnCloseBackupModal" type="button" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">모든 데이터는 현재 브라우저에 자동 저장되며, 추후 서버/노션 연동이 쉽도록 표준 구조로 관리됩니다. 노션 DB에는 <strong>노션용 CSV</strong> 내보내기 파일을 그대로 가져올 수 있습니다.</p>
+      <div class="flex flex-wrap gap-2">
+        <button id="btnExportJson" type="button" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">JSON 백업 다운로드</button>
+        <label class="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer">
+          JSON 파일 복원
+          <input id="inputImportJson" type="file" accept=".json" class="hidden" />
+        </label>
+        <button id="btnResetDemoAsk" type="button" class="px-3.5 py-2 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50 ml-auto">샘플 데이터 초기화</button>
+      </div>
+      <div id="resetConfirmWrap" class="hidden items-center justify-between bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+        <span class="text-xs text-rose-700 font-semibold">현재 데이터가 샘플로 초기화됩니다. 계속할까요?</span>
+        <div class="flex gap-1.5">
+          <button id="btnResetDemoConfirm" type="button" class="px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-bold">초기화</button>
+          <button id="btnResetDemoCancel" type="button" class="px-2.5 py-1 rounded bg-white border border-slate-300 text-xs">취소</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: GOOGLE SHEETS SYNC -->
+  <div id="sheetSyncModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">구글 시트 실시간 DB 연동 (무료 영구 저장)</h3>
+          <p class="text-xs text-slate-500">GitHub Pages 배포 후에도 어느 PC에서든 구글 시트와 데이터를 자동 동기화합니다.</p>
+        </div>
+        <button id="btnCloseSheetSync" type="button" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="font-bold text-emerald-900 text-xs">1단계: 전용 구글 시트 열기</p>
+            <p class="text-[11px] text-emerald-700">미리 생성해 둔 통합 DB 시트에서 <strong>확장 프로그램 → Apps Script</strong>를 열어주세요.</p>
+          </div>
+          <a href="https://docs.google.com/spreadsheets/d/12StojMz2_ynOBthY4FEOhld2rQmSU1iy5i-7hty83iI/edit" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">구글 시트 열기 ↗</a>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-800 text-xs">2단계: Apps Script 코드 붙여넣기 후 '웹 앱'으로 배포 (액세스: 모든 사용자)</span>
+            <button id="btnCopyAppsScript" type="button" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">스크립트 복사</button>
+          </div>
+          <pre id="appsScriptCodePreview" class="text-[11px] font-mono bg-slate-900 text-slate-100 rounded-lg p-3 overflow-x-auto max-h-36">function doGet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const readSheet = (name) => {
+    const sh = ss.getSheetByName(name);
+    if (!sh) return [];
+    const rows = sh.getDataRange().getValues();
+    if (rows.length &lt; 2) return [];
+    const headers = rows[0];
+    return rows.slice(1).filter(r =&gt; r[0]).map(r =&gt; {
+      const obj = {};
+      headers.forEach((h, i) =&gt; obj[h] = r[i]);
+      return obj;
+    });
+  };
+  return ContentService.createTextOutput(JSON.stringify({
+    applicants: readSheet('지원자_모델'),
+    products: readSheet('제품_캠페인')
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const data = JSON.parse(e.postData.contents);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const writeSheet = (name, headers, items) => {
+    const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    sh.clearContents();
+    const rows = [headers, ...(items || []).map(item =&gt; headers.map(h =&gt; item[h] ?? ''))];
+    sh.getRange(1, 1, rows.length, headers.length).setValues(rows);
+  };
+  const appHeaders = ['id','name','age','gender','phone','product','modelType','mediaScope','stage','tags','notes','myDriveUrl','mailLinksJson','startDate','endDate','fee','payStatus','contractRef','firstDeliveryUrl','finalDeliveryUrl','feedbackNote','feedbacksJson','photo'];
+  const prodHeaders = ['id','name','target','defaultDays'];
+  writeSheet('지원자_모델', appHeaders, data.applicants);
+  writeSheet('제품_캠페인', prodHeaders, data.products);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+
+        <div class="space-y-2">
+          <label for="fieldSheetWebAppUrl" class="block text-xs font-bold text-slate-800">3단계: 발급받은 Apps Script 웹 앱 URL 붙여넣기</label>
+          <input id="fieldSheetWebAppUrl" type="url" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="https://script.google.com/macros/s/.../exec" />
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input id="fieldSheetAutoSync" type="checkbox" checked class="rounded border-slate-300 text-indigo-600" />
+            <span>수정·이동할 때마다 자동으로 구글 시트에 저장하기</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
+          <button id="btnSaveSheetConfig" type="button" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">연결 URL 저장</button>
+          <button id="btnPullFromSheet" type="button" class="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">시트에서 지금 불러오기</button>
+          <button id="btnPushToSheet" type="button" class="px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100">시트에 지금 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    const SCREENING_STAGES = ['모집', '분류', '후보', '컨택', '확정'];
+    const COLLAB_STAGES = ['최종계약', '가이드발송', '1차납품', '피드백', '최종 납품', '입금'];
+    const STAGES = [...SCREENING_STAGES, ...COLLAB_STAGES];
+
+    const STAGE_COLORS = {
+      '모집': 'bg-slate-100 text-slate-700 border-slate-200',
+      '분류': 'bg-amber-50 text-amber-800 border-amber-200',
+      '후보': 'bg-yellow-50 text-yellow-800 border-yellow-200',
+      '컨택': 'bg-orange-50 text-orange-800 border-orange-200',
+      '확정': 'bg-lime-50 text-lime-800 border-lime-200',
+      '최종계약': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      '가이드발송': 'bg-violet-50 text-violet-800 border-violet-200',
+      '1차납품': 'bg-sky-50 text-sky-800 border-sky-200',
+      '피드백': 'bg-rose-50 text-rose-800 border-rose-200',
+      '최종 납품': 'bg-teal-50 text-teal-800 border-teal-200',
+      '입금': 'bg-emerald-50 text-emerald-800 border-emerald-200'
+    };
+
+    const DEFAULT_TAGS = ['추가사진', '2030', '4050', '피부고민', '촬영경험', '자연광', '홈캠톤', '재계약가능'];
+
+    // StorageAdapter: 추후 서버 DB / Notion API 프록시 연동 시 이 어댑터만 교체하면 됩니다.
+    const StorageAdapter = {
+      key: 'selfcam_pipeline_hub_v2',
+      persistent: true,
+      load(defaults) {
+        try {
+          const raw = localStorage.getItem(this.key);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {
+          this.persistent = false;
+        }
+        try {
+          if (window.name && window.name.startsWith('SELFCAM_STATE:')) {
+            return JSON.parse(window.name.slice('SELFCAM_STATE:'.length));
+          }
+        } catch (e) { /* ignore */ }
+        return defaults;
+      },
+      save(data) {
+        const serialized = JSON.stringify(data);
+        try {
+          localStorage.setItem(this.key, serialized);
+          this.persistent = true;
+        } catch (e) {
+          this.persistent = false;
+        }
+        try {
+          window.name = 'SELFCAM_STATE:' + serialized;
+        } catch (e) { /* ignore */ }
+      }
+    };
+
+    const DEFAULT_PRODUCTS = [
+      { id: 'p1', name: '항산화셀프캠', target: 15, defaultDays: 180 },
+      { id: 'p2', name: '수분장벽 크림 릴스', target: 10, defaultDays: 90 },
+      { id: 'p3', name: '톤업 선세럼 상세페이지', target: 6, defaultDays: 365 }
+    ];
+
+    const DEFAULT_APPLICANTS = [
+      {
+        id: 'a1',
+        name: '손예지',
+        age: 49,
+        gender: '여성',
+        phone: '010-7217-1055',
+        product: '항산화셀프캠',
+        modelType: '셀프캠',
+        mediaScope: '전체매체',
+        stage: '모집',
+        tags: ['추가사진', '4050', '홈캠톤'],
+        notes: '별이와검빵 계정 지원 · 추가사진 메일 별도 첨부됨',
+        startDate: '',
+        endDate: '',
+        fee: 0,
+        payStatus: '미정',
+        contractRef: '',
+        sourceUrl: '',
+        feedbacks: []
+      },
+      {
+        id: 'a2',
+        name: '최다은',
+        age: 31,
+        gender: '여성',
+        phone: '010-6672-3016',
+        product: '항산화셀프캠',
+        modelType: '셀프캠',
+        mediaScope: '전체매체',
+        stage: '컨택',
+        tags: ['2030', '피부고민', '촬영경험'],
+        notes: '피부 톤 밝고 자연스러운 홈캠 톤 · 30대 타겟 적합',
+        startDate: '',
+        endDate: '',
+        fee: 0,
+        payStatus: '미정',
+        contractRef: '',
+        sourceUrl: '',
+        feedbacks: []
+      },
+      {
+        id: 'a3',
+        name: '박서준',
+        age: 34,
+        gender: '남성',
+        phone: '010-4821-9032',
+        product: '수분장벽 크림 릴스',
+        modelType: '셀프캠',
+        mediaScope: '전체매체',
+        stage: '피드백',
+        tags: ['2030', '촬영경험', '자연광'],
+        notes: '면도 후 스킨케어 루틴 컷 우수 · 조명 밝음',
+        startDate: '2026-11-15',
+        endDate: '2027-02-13',
+        fee: 250000,
+        payStatus: '정산대기',
+        contractRef: '202611_박서준_셀프캠계약서.pdf',
+        sourceUrl: '',
+        feedbacks: [
+          { date: '2026-11-26', text: '1차 납품 확인: 초반 3초 제형 클로즈업 컷 추가 요청' },
+          { date: '2026-11-29', text: '자막 위치 상단으로 이동 요청 (릴스 UI 가림 방지)' }
+        ]
+      },
+      {
+        id: 'a4',
+        name: '김하린',
+        age: 26,
+        gender: '여성',
+        phone: '010-3319-5540',
+        product: '톤업 선세럼 상세페이지',
+        modelType: '상세페이지모델',
+        mediaScope: '자사몰한정',
+        stage: '입금',
+        tags: ['2030', '자연광', '재계약가능'],
+        notes: '상세페이지 B&A 컷 촬영 · 자사몰 외 외부 매체 집행 불가 계약',
+        startDate: '2026-06-15',
+        endDate: '2026-12-12',
+        fee: 350000,
+        payStatus: '입금완료',
+        contractRef: '202606_김하린_자사몰한정계약서.pdf',
+        sourceUrl: '',
+        feedbacks: [
+          { date: '2026-06-22', text: '최종 리터칭 승인 및 원본 수령 완료' }
+        ]
+      },
+      {
+        id: 'a5',
+        name: '이미경',
+        age: 53,
+        gender: '여성',
+        phone: '010-8904-1128',
+        product: '항산화셀프캠',
+        modelType: '셀프캠',
+        mediaScope: '전체매체',
+        stage: '최종 납품',
+        tags: ['4050', '홈캠톤', '재계약가능'],
+        notes: '50대 주부 페르소나 · 진정성 있는 후기 톤',
+        startDate: '2026-10-01',
+        endDate: '2027-03-30',
+        fee: 250000,
+        payStatus: '정산대기',
+        contractRef: '202610_이미경_계약서.pdf',
+        sourceUrl: '',
+        feedbacks: []
+      }
+    ];
+
+    let state = {
+      activeTab: 'dashboard',
+      productFilter: 'ALL',
+      products: [],
+      applicants: [],
+      availableTags: [...DEFAULT_TAGS],
+      selectedIds: new Set(),
+      parsedPreview: [],
+      collabViewMode: 'board',
+      activeCollabId: null,
+      expandedLinksIds: new Set(),
+      modalTags: new Set(),
+      modalFeedbacks: [],
+      modalMailLinks: []
+    };
+
+    let stageChartInstance = null;
+    let demoChartInstance = null;
+
+    function loadState() {
+      const loaded = StorageAdapter.load({
+        products: structuredClone(DEFAULT_PRODUCTS),
+        applicants: structuredClone(DEFAULT_APPLICANTS),
+        availableTags: [...DEFAULT_TAGS]
+      });
+      state.products = Array.isArray(loaded.products) && loaded.products.length ? loaded.products : structuredClone(DEFAULT_PRODUCTS);
+      state.applicants = Array.isArray(loaded.applicants) ? loaded.applicants : structuredClone(DEFAULT_APPLICANTS);
+      state.availableTags = Array.isArray(loaded.availableTags) && loaded.availableTags.length ? loaded.availableTags : [...DEFAULT_TAGS];
+    }
+
+    const SHEET_CFG_KEY = 'selfcam_sheet_sync_cfg_v1';
+    let sheetSyncCfg = { url: '', autoSync: true };
+
+    function loadSheetCfg() {
+      try {
+        const raw = localStorage.getItem(SHEET_CFG_KEY);
+        if (raw) sheetSyncCfg = JSON.parse(raw);
+      } catch (e) { /* ignore */ }
+      updateSheetStatusDot();
+    }
+
+    function saveSheetCfg() {
+      try {
+        localStorage.setItem(SHEET_CFG_KEY, JSON.stringify(sheetSyncCfg));
+      } catch (e) { /* ignore */ }
+      updateSheetStatusDot();
+    }
+
+    function updateSheetStatusDot() {
+      const dot = document.getElementById('sheetStatusDot');
+      if (!dot) return;
+      dot.className = sheetSyncCfg.url
+        ? 'w-2 h-2 rounded-full bg-emerald-500'
+        : 'w-2 h-2 rounded-full bg-slate-300';
+    }
+
+    function serializeForSheet() {
+      return {
+        products: state.products,
+        applicants: state.applicants.map(a => ({
+          ...a,
+          tags: Array.isArray(a.tags) ? a.tags.join(', ') : (a.tags || ''),
+          mailLinksJson: JSON.stringify(a.mailLinks || []),
+          feedbacksJson: JSON.stringify(a.feedbacks || []),
+          photo: (a.photo && a.photo.length < 40000) ? a.photo : ''
+        }))
+      };
+    }
+
+    function deserializeApplicantFromSheet(r) {
+      let mailLinks = [];
+      let feedbacks = [];
+      try { mailLinks = r.mailLinksJson ? JSON.parse(r.mailLinksJson) : []; } catch (e) {}
+      try { feedbacks = r.feedbacksJson ? JSON.parse(r.feedbacksJson) : []; } catch (e) {}
+      const tags = typeof r.tags === 'string'
+        ? r.tags.split(',').map(t => t.trim()).filter(Boolean)
+        : (Array.isArray(r.tags) ? r.tags : []);
+      return {
+        ...r,
+        age: Number(r.age) || '',
+        fee: Number(r.fee) || 0,
+        tags,
+        mailLinks,
+        feedbacks
+      };
+    }
+
+    let sheetPushTimer = null;
+    async function pushToGoogleSheet(silent = true) {
+      if (!sheetSyncCfg.url) return;
+      try {
+        const res = await fetch(sheetSyncCfg.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(serializeForSheet())
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!silent) showToast('구글 시트에 저장되었습니다.', 'success');
+      } catch (err) {
+        if (!silent) showToast('구글 시트 저장 실패: 웹 앱 URL 및 배포 권한을 확인하세요.', 'error');
+      }
+    }
+
+    async function pullFromGoogleSheet(silent = true) {
+      if (!sheetSyncCfg.url) return;
+      try {
+        const res = await fetch(sheetSyncCfg.url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (Array.isArray(data.products) && data.products.length) {
+          state.products = data.products.map(p => ({ ...p, target: Number(p.target) || 10, defaultDays: Number(p.defaultDays) || 180 }));
+        }
+        if (Array.isArray(data.applicants)) {
+          state.applicants = data.applicants.map(deserializeApplicantFromSheet);
+        }
+        StorageAdapter.save({ products: state.products, applicants: state.applicants, availableTags: state.availableTags });
+        syncProductDropdowns();
+        renderCurrentTab();
+        if (!silent) showToast('구글 시트에서 최신 데이터를 불러왔습니다.', 'success');
+      } catch (err) {
+        if (!silent) showToast('구글 시트 불러오기 실패: 웹 앱 URL을 확인하세요.', 'error');
+      }
+    }
+
+    function saveState() {
+      StorageAdapter.save({
+        products: state.products,
+        applicants: state.applicants,
+        availableTags: state.availableTags
+      });
+      if (sheetSyncCfg.url && sheetSyncCfg.autoSync) {
+        clearTimeout(sheetPushTimer);
+        sheetPushTimer = setTimeout(() => pushToGoogleSheet(true), 600);
+      }
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toastBox');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warn: 'bg-amber-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-opacity duration-300 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatCurrency(num) {
+      const n = Number(num) || 0;
+      return n.toLocaleString('ko-KR') + '원';
+    }
+
+    function getDaysLeft(endDateStr) {
+      if (!endDateStr) return null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const end = new Date(endDateStr + 'T00:00:00');
+      if (Number.isNaN(end.getTime())) return null;
+      return Math.ceil((end - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function renderAvatarHtml(a, sizeClass = 'w-12 h-12 rounded-xl') {
+      if (a.photo) {
+        return `<img src="${escapeHtml(a.photo)}" alt="${escapeHtml(a.name)}" class="${sizeClass} object-cover border border-slate-200 shrink-0 bg-slate-100" />`;
+      }
+      const initial = escapeHtml((a.name || '?').slice(0, 1));
+      const bg = a.gender === '남성' ? 'bg-sky-100 text-sky-700' : a.gender === '여성' ? 'bg-pink-100 text-pink-700' : 'bg-slate-200 text-slate-600';
+      return `<div class="${sizeClass} ${bg} flex items-center justify-center font-bold text-sm shrink-0 border border-slate-200/70" title="클릭하여 얼굴사진 등록">${initial}</div>`;
+    }
+
+    function compressImageToDataUrl(fileOrBlob, maxDim = 320) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.82));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(fileOrBlob);
+      });
+    }
+
+    function updateModalPhotoPreview(src) {
+      const box = document.getElementById('modalPhotoPreview');
+      if (src) {
+        box.innerHTML = `<img src="${escapeHtml(src)}" alt="미리보기" class="w-full h-full object-cover" />`;
+      } else {
+        box.innerHTML = '<i data-lucide="camera" class="w-6 h-6"></i>';
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    function getUsageStatusBadge(endDateStr) {
+      const d = getDaysLeft(endDateStr);
+      if (d === null) return '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">기간 미정</span>';
+      if (d < 0) return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">만료 (${Math.abs(d)}일 경과)</span>`;
+      if (d <= 14) return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">만료임박 D-${d}</span>`;
+      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">사용중 D-${d}</span>`;
+    }
+
+    function getMailLinks(a) {
+      if (Array.isArray(a.mailLinks) && a.mailLinks.length) return a.mailLinks;
+      if (a.sourceUrl) return [{ title: '메일 링크', url: a.sourceUrl }];
+      return [];
+    }
+
+    function renderMailLinksList() {
+      const listEl = document.getElementById('mailLinksList');
+      document.getElementById('mailLinksCountBadge').textContent = `${state.modalMailLinks.length}건`;
+      if (!state.modalMailLinks.length) {
+        listEl.innerHTML = '<li class="text-slate-400 py-1">등록된 메일 내 링크가 없습니다.</li>';
+        return;
+      }
+      listEl.innerHTML = state.modalMailLinks.map((lk, idx) => `
+        <li class="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-1.5 border border-violet-100">
+          <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-violet-700 hover:underline truncate" title="${escapeHtml(lk.url)}">
+            ${escapeHtml(lk.title || lk.url)} ↗
+          </a>
+          <button data-del-maillink="${idx}" type="button" class="text-slate-400 hover:text-rose-600 shrink-0" title="삭제">✕</button>
+        </li>
+      `).join('');
+    }
+
+    function getScopeBadge(scope) {
+      if (scope === '자사몰한정') {
+        return '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">자사몰 한정</span>';
+      }
+      return '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">전체매체</span>';
+    }
+
+    function getFilteredByProduct() {
+      if (state.productFilter === 'ALL') return state.applicants;
+      return state.applicants.filter(a => a.product === state.productFilter);
+    }
+
+    function syncProductDropdowns() {
+      const globalSel = document.getElementById('globalProductFilter');
+      const fieldSel = document.getElementById('fieldProduct');
+      const parserSel = document.getElementById('parserDefaultProduct');
+      const currentGlobal = state.productFilter;
+
+      globalSel.innerHTML = '<option value="ALL">전체 제품</option>';
+      fieldSel.innerHTML = '';
+      parserSel.innerHTML = '';
+
+      state.products.forEach(p => {
+        globalSel.add(new Option(p.name, p.name));
+        fieldSel.add(new Option(p.name, p.name));
+        parserSel.add(new Option(p.name, p.name));
+      });
+
+      if ([...globalSel.options].some(o => o.value === currentGlobal)) {
+        globalSel.value = currentGlobal;
+      } else {
+        state.productFilter = 'ALL';
+        globalSel.value = 'ALL';
+      }
+    }
+
+    function initStaticDropdowns() {
+      const tableStage = document.getElementById('tableStageFilter');
+      const fieldStage = document.getElementById('fieldStage');
+      const bulkStage = document.getElementById('bulkStageSelect');
+
+      tableStage.innerHTML = '<option value="ALL">단계 전체</option>';
+      fieldStage.innerHTML = '';
+      bulkStage.innerHTML = '';
+
+      const scrBulk = document.getElementById('screeningBulkStage');
+      const kanBulk = document.getElementById('kanbanBulkStage');
+      scrBulk.innerHTML = '';
+      kanBulk.innerHTML = '';
+      STAGES.forEach(s => {
+        tableStage.add(new Option(s, s));
+        fieldStage.add(new Option(s, s));
+        bulkStage.add(new Option(s, s));
+        scrBulk.add(new Option(s, s));
+      });
+      COLLAB_STAGES.forEach(s => {
+        kanBulk.add(new Option(s, s));
+      });
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['dashboard', 'screening', 'kanban', 'table', 'products'].forEach(t => {
+        const sec = document.getElementById(`view-${t}`);
+        if (sec) sec.classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap bg-indigo-600 text-white shadow-xs transition'
+          : 'tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 hover:bg-slate-200/70 transition';
+      });
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      if (state.activeTab === 'dashboard') renderDashboard();
+      if (state.activeTab === 'screening') renderScreening();
+      if (state.activeTab === 'kanban') renderKanban();
+      if (state.activeTab === 'table') renderTable();
+      if (state.activeTab === 'products') renderProducts();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderDashboard() {
+      const list = getFilteredByProduct();
+      const total = list.length;
+      const waitingSort = list.filter(a => a.stage === '모집' || a.stage === '분류').length;
+      const inProgress = list.filter(a => ['최종계약', '가이드발송', '1차납품', '피드백', '최종 납품'].includes(a.stage)).length;
+      const reviewStage = list.filter(a => ['1차납품', '피드백'].includes(a.stage)).length;
+
+      let activeRights = 0;
+      let expiringSoon = 0;
+      let pendingPay = 0;
+      let paidPay = 0;
+
+      list.forEach(a => {
+        const d = getDaysLeft(a.endDate);
+        if (d !== null && d >= 0) {
+          activeRights++;
+          if (d <= 14) expiringSoon++;
+        }
+        const fee = Number(a.fee) || 0;
+        if (a.payStatus === '정산대기') pendingPay += fee;
+        if (a.payStatus === '입금완료') paidPay += fee;
+      });
+
+      document.getElementById('kpiTotal').textContent = `${total}명`;
+      document.getElementById('kpiTotalSub').textContent = `모집·분류 대기 ${waitingSort}명`;
+      document.getElementById('kpiInProgress').textContent = `${inProgress}명`;
+      document.getElementById('kpiInProgressSub').textContent = `1차·피드백 단계 ${reviewStage}명`;
+      document.getElementById('kpiActiveRights').textContent = `${activeRights}건`;
+      document.getElementById('kpiExpiringSub').textContent = `만료 임박(14일 이내) ${expiringSoon}건`;
+      document.getElementById('kpiPendingPay').textContent = formatCurrency(pendingPay);
+      document.getElementById('kpiPaidSub').textContent = `입금 완료 ${formatCurrency(paidPay)}`;
+
+      const stageCounts = STAGES.map(s => list.filter(a => a.stage === s).length);
+      const stageCtx = document.getElementById('stageChart').getContext('2d');
+      if (stageChartInstance) stageChartInstance.destroy();
+      stageChartInstance = new Chart(stageCtx, {
+        type: 'bar',
+        data: {
+          labels: STAGES,
+          datasets: [{
+            label: '인원 수',
+            data: stageCounts,
+            backgroundColor: '#4f46e5',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+
+      const ageBuckets = ['20대 이하', '30대', '40대', '50대+'];
+      const bucketIdx = age => {
+        const n = Number(age);
+        if (!n) return -1;
+        if (n < 30) return 0;
+        if (n < 40) return 1;
+        if (n < 50) return 2;
+        return 3;
+      };
+      const femaleCounts = [0, 0, 0, 0];
+      const maleCounts = [0, 0, 0, 0];
+      list.forEach(a => {
+        const idx = bucketIdx(a.age);
+        if (idx === -1) return;
+        if (a.gender === '남성') maleCounts[idx]++;
+        else femaleCounts[idx]++;
+      });
+
+      const demoCtx = document.getElementById('demoChart').getContext('2d');
+      if (demoChartInstance) demoChartInstance.destroy();
+      demoChartInstance = new Chart(demoCtx, {
+        type: 'bar',
+        data: {
+          labels: ageBuckets,
+          datasets: [
+            { label: '여성', data: femaleCounts, backgroundColor: '#ec4899', borderRadius: 4 },
+            { label: '남성', data: maleCounts, backgroundColor: '#0ea5e9', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true },
+            y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+          }
+        }
+      });
+
+      const rightsList = list
+        .filter(a => a.endDate)
+        .sort((a, b) => new Date(a.endDate) - new Date(b.endDate));
+
+      const tbody = document.getElementById('dashRightsBody');
+      if (!rightsList.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">계약·사용기간이 입력된 모델이 아직 없습니다.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rightsList.map(a => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2.5 px-4">
+            <div class="flex items-center gap-2.5">
+              ${renderAvatarHtml(a, 'w-8 h-8 rounded-lg')}
+              <div>
+                <span class="font-semibold text-slate-800">${escapeHtml(a.name)}</span>
+                <span class="text-xs font-normal text-slate-500 ml-1">(${a.age ? a.age + '세' : '-'} · ${escapeHtml(a.gender)})</span>
+              </div>
+            </div>
+          </td>
+          <td class="py-2.5 px-4 text-slate-700">${escapeHtml(a.product)}</td>
+          <td class="py-2.5 px-4"><span class="text-xs text-slate-500 mr-1">${escapeHtml(a.modelType || '셀프캠')}</span>${getScopeBadge(a.mediaScope)}</td>
+          <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-md border text-xs font-medium ${STAGE_COLORS[a.stage] || ''}">${escapeHtml(a.stage)}</span></td>
+          <td class="py-2.5 px-4 text-slate-600 text-xs">${escapeHtml(a.startDate || '-')} ~ ${escapeHtml(a.endDate)}</td>
+          <td class="py-2.5 px-4">${getUsageStatusBadge(a.endDate)}</td>
+          <td class="py-2.5 px-4 text-right">
+            <button data-edit-id="${a.id}" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">상세</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function matchAgeGroup(ageVal, ageFilter) {
+      if (ageFilter === 'ALL') return true;
+      const age = Number(ageVal) || 0;
+      if (ageFilter === '20') return age > 0 && age < 30;
+      if (ageFilter === '30') return age >= 30 && age < 40;
+      if (ageFilter === '40') return age >= 40 && age < 50;
+      if (ageFilter === '50') return age >= 50;
+      return true;
+    }
+
+    function renderLargeCardPhoto(a) {
+      if (a.photo) {
+        return `<img src="${escapeHtml(a.photo)}" alt="${escapeHtml(a.name)}" class="w-full h-48 object-cover bg-slate-100" />`;
+      }
+      const initial = escapeHtml((a.name || '?').slice(0, 1));
+      const bg = a.gender === '남성' ? 'bg-sky-50 text-sky-600' : a.gender === '여성' ? 'bg-pink-50 text-pink-600' : 'bg-slate-100 text-slate-500';
+      return `
+        <div class="w-full h-48 ${bg} flex flex-col items-center justify-center gap-1.5 border-b border-slate-100">
+          <div class="w-14 h-14 rounded-full bg-white/80 flex items-center justify-center text-xl font-bold shadow-xs">${initial}</div>
+          <span class="text-[11px] font-medium opacity-80">클릭하여 얼굴사진 등록</span>
+        </div>
+      `;
+    }
+
+    function sortApplicants(list, sortKey) {
+      const arr = [...list];
+      if (sortKey === 'NAME') return arr.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
+      if (sortKey === 'AGE_ASC') return arr.sort((a, b) => (Number(a.age) || 999) - (Number(b.age) || 999));
+      if (sortKey === 'AGE_DESC') return arr.sort((a, b) => (Number(b.age) || 0) - (Number(a.age) || 0));
+      if (sortKey === 'STAGE') return arr.sort((a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage));
+      if (sortKey === 'FEE_DESC') return arr.sort((a, b) => (Number(b.fee) || 0) - (Number(a.fee) || 0));
+      if (sortKey === 'EXPIRY') {
+        return arr.sort((a, b) => {
+          const da = a.endDate ? new Date(a.endDate).getTime() : 9e15;
+          const db = b.endDate ? new Date(b.endDate).getTime() : 9e15;
+          return da - db;
+        });
+      }
+      return arr;
+    }
+
+    function renderScreeningLinksBlock(a) {
+      const links = getMailLinks(a);
+      const isExpanded = state.expandedLinksIds.has(a.id);
+      const visibleMailLinks = isExpanded ? links : links.slice(0, 1);
+      const hiddenCount = links.length - visibleMailLinks.length;
+      return `
+        <div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
+          ${a.myDriveUrl ? `
+            <a href="${escapeHtml(a.myDriveUrl)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold hover:bg-emerald-100">
+              <span class="truncate">내 드라이브 폴더</span><span>↗</span>
+            </a>
+          ` : `
+            <button data-edit-id="${a.id}" type="button" class="w-full flex items-center justify-between px-2 py-1 rounded-md bg-slate-50 text-slate-400 border border-dashed border-slate-200 text-[11px] hover:border-emerald-300 hover:text-emerald-600">
+              <span>내 드라이브 폴더 미등록</span><span>+</span>
+            </button>
+          `}
+          ${visibleMailLinks.length ? visibleMailLinks.map(lk => `
+            <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between px-2 py-1 rounded-md bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-semibold hover:bg-violet-100" title="${escapeHtml(lk.url)}">
+              <span class="truncate">${escapeHtml(lk.title || '포트폴리오 링크')}</span><span>↗</span>
+            </a>
+          `).join('') : `
+            <button data-edit-id="${a.id}" type="button" class="w-full flex items-center justify-between px-2 py-1 rounded-md bg-slate-50 text-slate-400 border border-dashed border-slate-200 text-[11px] hover:border-violet-300 hover:text-violet-600">
+              <span>포트폴리오 링크 미등록</span><span>+</span>
+            </button>
+          `}
+          ${links.length > 1 ? `
+            <button data-toggle-links="${a.id}" type="button" class="w-full text-center py-0.5 text-[11px] font-semibold text-slate-500 hover:text-indigo-600">
+              ${isExpanded ? '링크 접기 ▲' : `+ 포트폴리오 ${hiddenCount}개 더보기 ▼`}
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderScreening() {
+      const q = document.getElementById('screeningSearch').value.trim().toLowerCase();
+      const gender = document.getElementById('screeningGenderFilter').value;
+      const ageF = document.getElementById('screeningAgeFilter').value;
+      const list = getFilteredByProduct().filter(a => {
+        if (!SCREENING_STAGES.includes(a.stage)) return false;
+        if (gender !== 'ALL' && a.gender !== gender) return false;
+        if (!matchAgeGroup(a.age, ageF)) return false;
+        const tagStr = (a.tags || []).join(' ');
+        if (q && !`${a.name} ${a.notes} ${tagStr} ${a.product} ${a.phone}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const sortF = document.getElementById('tableSortFilter').value;
+      const sortedFiltered = sortApplicants(filtered, sortF);
+
+      const boardEl = document.getElementById('screeningBoard');
+      boardEl.innerHTML = SCREENING_STAGES.map((stage, idx) => {
+        const cards = list.filter(a => a.stage === stage);
+        const cardsHtml = cards.length
+          ? `<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 p-4">` + cards.map(a => {
+              const selected = state.selectedIds.has(a.id);
+              const tagsHtml = (a.tags || []).slice(0, 3).map(t => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">#${escapeHtml(t)}</span>`).join('');
+              const stageOpts = [...SCREENING_STAGES.map(st => `<option value="${st}" ${a.stage === st ? 'selected' : ''}>${st}</option>`), '<option value="최종계약">→ 최종계약 (협업 시작)</option>'].join('');
+              const promoteBtn = stage === '확정'
+                ? `<button data-promote-id="${a.id}" type="button" class="px-2 py-1 rounded-md bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700">협업 시작 →</button>`
+                : '';
+              return `
+                <div draggable="true" data-drag-id="${a.id}" data-card-id="${a.id}" title="1번 클릭: 선택 · 더블클릭: 상세 열기" class="kanban-card cursor-pointer bg-white rounded-xl border ${selected ? 'border-indigo-500 ring-2 ring-indigo-300 bg-indigo-50/10' : 'border-slate-200'} overflow-hidden shadow-xs hover:border-indigo-300 hover:shadow-md transition flex flex-col relative select-none">
+                  <div class="relative w-full">
+                    ${renderLargeCardPhoto(a)}
+                    <div class="absolute top-2.5 left-2.5">
+                      <span class="px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[11px] font-semibold">${escapeHtml(a.product)}</span>
+                    </div>
+                    ${selected ? '<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold shadow-xs">선택됨</span>' : ''}
+                  </div>
+                  <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+                    <div>
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="font-bold text-base text-slate-900 truncate">
+                          ${escapeHtml(a.name)} <span class="text-xs font-medium text-slate-500">${a.age ? a.age + '세' : '-'} · ${escapeHtml(a.gender)}</span>
+                        </span>
+                      </div>
+                      <div class="mt-1.5 flex flex-wrap gap-1">
+                        ${getScopeBadge(a.mediaScope)}
+                        ${tagsHtml}
+                      </div>
+                      <p class="mt-2 text-xs text-slate-600 line-clamp-2">${escapeHtml(a.notes || '특이사항 없음')}</p>
+                      ${renderScreeningLinksBlock(a)}
+                    </div>
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-1.5">
+                      <span class="text-[11px] text-slate-400 truncate font-mono">${escapeHtml(a.phone || '-')}</span>
+                      <div class="flex items-center gap-1 shrink-0">
+                        ${promoteBtn}
+                        <select data-card-stage="${a.id}" class="text-[11px] font-semibold rounded-md border px-2 py-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 ${STAGE_COLORS[a.stage] || 'bg-white border-slate-200'}" aria-label="단계 변경">
+                          ${stageOpts}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('') + `</div>`
+          : '<div class="text-center py-6 text-xs text-slate-400">이 단계에 해당하는 인원이 없습니다.</div>';
+
+        return `
+          <div data-drop-stage="${stage}" class="stage-drop-zone bg-slate-50/70 rounded-2xl border border-slate-200 overflow-hidden shadow-xs transition">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-white">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-md border text-xs font-bold ${STAGE_COLORS[stage] || ''}">${idx + 1}. ${stage}</span>
+                <span class="text-xs font-semibold text-slate-500">${cards.length}명</span>
+              </div>
+            </div>
+            ${cardsHtml}
+          </div>
+        `;
+      }).join('');
+      updateBulkBar();
+    }
+
+    function getStageMessageTemplate(a) {
+      const name = a.name || '모델';
+      const prod = a.product || '제품';
+      const drive = a.myDriveUrl || '[드라이브 링크]';
+      if (a.stage === '최종계약') return `${name}님, ${prod} 셀프캠 모델로 최종 확정되셨습니다! 첨부드린 계약서 확인 및 서명 부탁드립니다.`;
+      if (a.stage === '가이드발송') return `${name}님, ${prod} 촬영 가이드라인 전달드립니다. 확인 후 촬영 진행 부탁드리며 문의사항은 언제든 말씀해 주세요!`;
+      if (a.stage === '1차납품') return `${name}님, 촬영하신 1차 영상은 아래 드라이브 폴더에 업로드 부탁드립니다.\n업로드 폴더: ${drive}`;
+      if (a.stage === '피드백') return `${name}님, 전달주신 1차 영상 확인했습니다! 아래 수정사항 반영하여 재촬영/수정본 전달 부탁드립니다.\n${a.feedbackNote || (a.feedbacks?.[0]?.text || '[피드백 내용]')}`;
+      if (a.stage === '최종 납품') return `${name}님, 최종본 확인 완료되었습니다! 정산 진행을 위해 계좌번호 및 신분증 사본 확인 부탁드립니다.`;
+      return `${name}님, ${prod} 정산 입금이 완료되었습니다. 감사합니다!`;
+    }
+
+    function renderCollabWorkspace(list) {
+      const panel = document.getElementById('collabWorkspacePanel');
+      if (state.collabViewMode !== 'board' || !list.length) {
+        panel.classList.add('hidden');
+        return;
+      }
+      if (!state.activeCollabId || !list.some(a => a.id === state.activeCollabId)) {
+        state.activeCollabId = list[0].id;
+      }
+      const a = list.find(x => x.id === state.activeCollabId);
+      if (!a) { panel.classList.add('hidden'); return; }
+
+      panel.classList.remove('hidden');
+      document.getElementById('wsTitle').textContent = `${a.name} · ${a.stage}`;
+      document.getElementById('wsNextAction').textContent = `제품: ${a.product} | ${a.mediaScope || '전체매체'} | ${a.endDate ? '만료 ' + a.endDate : '사용기간 미정'}`;
+      document.getElementById('wsPhoneLabel').textContent = a.phone ? `받는 사람 ${a.phone}` : '연락처 미등록';
+      document.getElementById('wsMessageText').value = getStageMessageTemplate(a);
+      document.getElementById('wsFirstLink').value = a.firstDeliveryUrl || '';
+      const fbText = typeof a.feedbackNote === 'string' && a.feedbackNote
+        ? a.feedbackNote
+        : (Array.isArray(a.feedbacks) && a.feedbacks.length ? a.feedbacks.map(f => `[${f.date}] ${f.text}`).join('\\n') : '');
+      document.getElementById('wsFeedbackNote').value = fbText;
+      document.getElementById('wsFinalLink').value = a.finalDeliveryUrl || '';
+
+      const idx = COLLAB_STAGES.indexOf(a.stage);
+      const nextBtn = document.getElementById('btnWsNextStage');
+      if (idx >= 0 && idx < COLLAB_STAGES.length - 1) {
+        nextBtn.disabled = false;
+        nextBtn.textContent = `다음 단계(${COLLAB_STAGES[idx + 1]})로 이동 →`;
+      } else {
+        nextBtn.disabled = true;
+        nextBtn.textContent = '입금 완료';
+      }
+    }
+
+    function renderKanban() {
+      const q = document.getElementById('kanbanSearch').value.trim().toLowerCase();
+      const gender = document.getElementById('kanbanGenderFilter').value;
+      const ageF = document.getElementById('kanbanAgeFilter').value;
+      const scope = document.getElementById('kanbanScopeFilter').value;
+      const sortF = document.getElementById('kanbanSortFilter').value;
+
+      let list = getFilteredByProduct().filter(a => {
+        if (!COLLAB_STAGES.includes(a.stage)) return false;
+        if (gender !== 'ALL' && a.gender !== gender) return false;
+        if (!matchAgeGroup(a.age, ageF)) return false;
+        if (scope !== 'ALL' && (a.mediaScope || '전체매체') !== scope) return false;
+        const tagStr = (a.tags || []).join(' ');
+        if (q && !`${a.name} ${a.notes} ${tagStr} ${a.product} ${a.phone}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      list = sortApplicants(list, sortF);
+
+      const isBoard = state.collabViewMode === 'board';
+      document.getElementById('kanbanBoard').classList.toggle('hidden', !isBoard);
+      document.getElementById('kanbanTableWrap').classList.toggle('hidden', isBoard);
+
+      document.getElementById('btnCollabModeBoard').className = isBoard
+        ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-indigo-700 shadow-xs'
+        : 'px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900';
+      document.getElementById('btnCollabModeTable').className = !isBoard
+        ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-indigo-700 shadow-xs'
+        : 'px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900';
+
+      if (isBoard) {
+        const board = document.getElementById('kanbanBoard');
+        board.innerHTML = COLLAB_STAGES.map((stage, idx) => {
+          const cards = list.filter(a => a.stage === stage);
+          const cardsHtml = cards.length
+            ? cards.map(a => {
+                const selected = state.selectedIds.has(a.id);
+                const isActive = state.activeCollabId === a.id;
+                const d = getDaysLeft(a.endDate);
+                const dBadge = d !== null
+                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded font-semibold ${d < 0 ? 'bg-rose-100 text-rose-700' : d <= 14 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${d < 0 ? '만료' : 'D-' + d}</span>`
+                  : '';
+                const stageOpts = COLLAB_STAGES.map(st => `<option value="${st}" ${a.stage === st ? 'selected' : ''}>${st}</option>`).join('');
+                return `
+                  <div draggable="true" data-drag-id="${a.id}" data-card-id="${a.id}" title="1번 클릭: 선택 · 더블클릭: 상세 열기" class="kanban-card cursor-pointer bg-white rounded-xl border ${selected ? 'border-indigo-500 ring-2 ring-indigo-300' : isActive ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-slate-200'} p-3 shadow-xs hover:border-indigo-300 transition select-none">
+                    <div class="flex items-start gap-2.5">
+                      ${renderAvatarHtml(a, 'w-11 h-11 rounded-xl')}
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-1">
+                          <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(a.name)}</span>
+                          ${dBadge}
+                        </div>
+                        <p class="text-[11px] text-slate-500">${a.age ? a.age + '세' : '-'} · ${escapeHtml(a.gender)}</p>
+                      </div>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-600 line-clamp-2">${escapeHtml(a.notes || a.product)}</p>
+                    <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold truncate">${escapeHtml(a.product)}</span>
+                      <select data-card-stage="${a.id}" class="text-[11px] font-semibold rounded-md border px-1.5 py-0.5 cursor-pointer ${STAGE_COLORS[a.stage] || 'bg-white border-slate-200'}">
+                        ${stageOpts}
+                      </select>
+                    </div>
+                  </div>
+                `;
+              }).join('')
+            : '<div class="text-center py-6 text-xs text-slate-400">해당 인원 없음</div>';
+
+          return `
+            <div data-drop-stage="${stage}" class="stage-drop-zone w-64 shrink-0 bg-slate-100/80 rounded-xl border border-slate-200 flex flex-col max-h-[54vh] transition">
+              <div class="px-3 py-2.5 border-b border-slate-200 flex items-center justify-between bg-white rounded-t-xl">
+                <span class="text-xs font-bold text-slate-800">${idx + 6}. ${stage}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">${cards.length}</span>
+              </div>
+              <div class="kanban-col-scroll p-2.5 space-y-2.5 overflow-y-auto flex-1">
+                ${cardsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+        renderCollabWorkspace(list);
+      } else {
+        const tbody = document.getElementById('kanbanTableBody');
+        tbody.innerHTML = list.length ? list.map(a => {
+          const stageOpts = COLLAB_STAGES.map(st => `<option value="${st}" ${a.stage === st ? 'selected' : ''}>${st}</option>`).join('');
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3">
+                <div class="flex items-center gap-2">
+                  ${renderAvatarHtml(a, 'w-8 h-8 rounded-lg')}
+                  <div><div class="font-bold text-slate-900">${escapeHtml(a.name)}</div><div class="text-[11px] text-slate-500">${a.age ? a.age + '세' : '-'} · ${escapeHtml(a.gender)}</div></div>
+                </div>
+              </td>
+              <td class="py-2.5 px-3"><div class="text-xs font-semibold text-indigo-700">${escapeHtml(a.product)}</div><div class="mt-0.5">${getScopeBadge(a.mediaScope)}</div></td>
+              <td class="py-2.5 px-3"><select data-card-stage="${a.id}" class="text-xs font-semibold rounded border px-2 py-1 ${STAGE_COLORS[a.stage] || ''}">${stageOpts}</select></td>
+              <td class="py-2.5 px-3">${getUsageStatusBadge(a.endDate)}</td>
+              <td class="py-2.5 px-3 text-xs space-x-1">
+                ${a.firstDeliveryUrl ? `<a href="${escapeHtml(a.firstDeliveryUrl)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 font-semibold hover:underline">1차 ↗</a>` : '<span class="text-slate-400">1차 -</span>'}
+                ${a.finalDeliveryUrl ? `<a href="${escapeHtml(a.finalDeliveryUrl)}" target="_blank" rel="noopener noreferrer" class="text-emerald-600 font-semibold hover:underline">최종 ↗</a>` : '<span class="text-slate-400">최종 -</span>'}
+              </td>
+              <td class="py-2.5 px-3 text-xs">${a.fee ? formatCurrency(a.fee) : '-'} <span class="text-slate-500">(${escapeHtml(a.payStatus)})</span></td>
+              <td class="py-2.5 px-3 text-right"><button data-edit-id="${a.id}" type="button" class="px-2.5 py-1 rounded border border-slate-200 text-xs font-semibold hover:bg-slate-100">상세</button></td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="7" class="py-8 text-center text-slate-400">해당 조건의 확정 모델이 없습니다.</td></tr>';
+        document.getElementById('collabWorkspacePanel').classList.add('hidden');
+      }
+      updateBulkBar();
+    }
+
+    function renderTable() {
+      const q = document.getElementById('tableSearch').value.trim().toLowerCase();
+      const poolF = document.getElementById('tablePoolFilter').value;
+      const stageF = document.getElementById('tableStageFilter').value;
+      const genderF = document.getElementById('tableGenderFilter').value;
+      const scopeF = document.getElementById('tableScopeFilter').value;
+      const ageF = document.getElementById('tableAgeFilter').value;
+      const usageF = document.getElementById('tableUsageFilter').value;
+
+      const filtered = getFilteredByProduct().filter(a => {
+        if (poolF === 'CONFIRMED' && !COLLAB_STAGES.includes(a.stage)) return false;
+        if (poolF === 'SCREENING' && !SCREENING_STAGES.includes(a.stage)) return false;
+        if (stageF !== 'ALL' && a.stage !== stageF) return false;
+        if (genderF !== 'ALL' && a.gender !== genderF) return false;
+        if (scopeF !== 'ALL' && (a.mediaScope || '전체매체') !== scopeF) return false;
+        if (ageF !== 'ALL') {
+          const age = Number(a.age) || 0;
+          if (ageF === '20' && !(age > 0 && age < 30)) return false;
+          if (ageF === '30' && !(age >= 30 && age < 40)) return false;
+          if (ageF === '40' && !(age >= 40 && age < 50)) return false;
+          if (ageF === '50' && !(age >= 50)) return false;
+        }
+        if (usageF !== 'ALL') {
+          const d = getDaysLeft(a.endDate);
+          if (usageF === 'ACTIVE' && !(d !== null && d >= 0)) return false;
+          if (usageF === 'EXPIRING' && !(d !== null && d >= 0 && d <= 14)) return false;
+          if (usageF === 'EXPIRED' && !(d !== null && d < 0)) return false;
+        }
+        const tagStr = (a.tags || []).join(' ');
+        if (q && !`${a.name} ${a.notes} ${tagStr} ${a.product} ${a.phone}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById('dbTableBody');
+      if (!sortedFiltered.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="py-10 text-center text-slate-400">조건에 맞는 지원자가 없습니다.</td></tr>';
+      } else {
+        tbody.innerHTML = sortedFiltered.map(a => {
+          const checked = state.selectedIds.has(a.id) ? 'checked' : '';
+          const stageOpts = STAGES.map(s => `<option value="${s}" ${a.stage === s ? 'selected' : ''}>${s}</option>`).join('');
+          const tagsHtml = (a.tags || []).map(t => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">#${escapeHtml(t)}</span>`).join('');
+          const fbCount = (a.feedbacks || []).length;
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-2.5 px-3"><input data-row-check="${a.id}" type="checkbox" ${checked} class="row-checkbox rounded border-slate-300" /></td>
+              <td class="py-2.5 px-3">
+                <div class="font-medium text-indigo-700">${escapeHtml(a.product)}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(a.modelType || '셀프캠')}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="flex items-center gap-2.5">
+                  <button data-edit-id="${a.id}" type="button" class="shrink-0">${renderAvatarHtml(a, 'w-9 h-9 rounded-lg')}</button>
+                  <div>
+                    <div class="font-bold text-slate-900">${escapeHtml(a.name)}</div>
+                    <div class="text-[11px] text-slate-500">${a.age ? a.age + '세' : '-'} · ${escapeHtml(a.gender)}</div>
+                  </div>
+                </div>
+              </td>
+              <td class="py-2.5 px-3 text-slate-600 font-mono text-xs">${escapeHtml(a.phone || '-')}</td>
+              <td class="py-2.5 px-3 max-w-[260px]">
+                ${tagsHtml ? `<div class="flex flex-wrap gap-1 mb-1">${tagsHtml}</div>` : ''}
+                <div class="text-xs text-slate-600 truncate" title="${escapeHtml(a.notes)}">${escapeHtml(a.notes || '-')}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <select data-inline-stage="${a.id}" class="text-xs font-semibold rounded-md border px-2 py-1 ${STAGE_COLORS[a.stage] || 'bg-white border-slate-200'}">
+                  ${stageOpts}
+                </select>
+              </td>
+              <td class="py-2.5 px-3 space-y-1">
+                <div>${getScopeBadge(a.mediaScope)}</div>
+                <div>${getUsageStatusBadge(a.endDate)}</div>
+              </td>
+              <td class="py-2.5 px-3 text-xs">
+                <div>
+                  <span class="font-semibold text-slate-800">${a.fee ? formatCurrency(a.fee) : '-'}</span>
+                  <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${a.payStatus === '입금완료' ? 'bg-emerald-100 text-emerald-700' : a.payStatus === '정산대기' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'}">${escapeHtml(a.payStatus)}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 truncate max-w-[140px]" title="${escapeHtml(a.contractRef)}">${escapeHtml(a.contractRef ? '계약서: ' + a.contractRef : '계약서 미등록')}</div>
+              </td>
+              <td class="py-2.5 px-3 text-right">
+                <button data-edit-id="${a.id}" type="button" class="px-2.5 py-1 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                  상세${fbCount ? ` (${fbCount})` : ''}
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+      updateBulkBar();
+    }
+
+    function updateBulkBar() {
+      const count = state.selectedIds.size;
+      const configs = [
+        { barId: 'bulkActionBar', countId: 'bulkSelectedCount', confirmId: 'bulkDeleteConfirmWrap' },
+        { barId: 'screeningBulkBar', countId: 'screeningBulkCount', confirmId: 'screeningBulkDelConfirmWrap' },
+        { barId: 'kanbanBulkBar', countId: 'kanbanBulkCount', confirmId: 'kanbanBulkDelConfirmWrap' }
+      ];
+      configs.forEach(cfg => {
+        const bar = document.getElementById(cfg.barId);
+        if (!bar) return;
+        if (count > 0) {
+          bar.classList.remove('hidden');
+          bar.classList.add('flex');
+          document.getElementById(cfg.countId).textContent = `${count}명 선택됨`;
+        } else {
+          bar.classList.add('hidden');
+          bar.classList.remove('flex');
+          const cw = document.getElementById(cfg.confirmId);
+          if (cw) cw.classList.add('hidden');
+        }
+      });
+    }
+
+    let editingProductId = null;
+    let deletingProductId = null;
+
+    function renderProducts() {
+      const grid = document.getElementById('productCardsGrid');
+      if (!state.products.length) {
+        grid.innerHTML = '<div class="col-span-full py-10 text-center text-sm text-slate-400">등록된 제품/캠페인이 없습니다. 상단에서 새 캠페인을 추가하세요.</div>';
+        return;
+      }
+      grid.innerHTML = state.products.map(p => {
+        const items = state.applicants.filter(a => a.product === p.name);
+        const contracted = items.filter(a => COLLAB_STAGES.includes(a.stage)).length;
+        const completed = items.filter(a => a.stage === '입금' || a.stage === '최종 납품').length;
+        const pct = Math.min(100, Math.round((completed / (p.target || 1)) * 100));
+        const isEditing = editingProductId === p.id;
+        const isDeleting = deletingProductId === p.id;
+
+        if (isEditing) {
+          return `
+            <div class="bg-white rounded-xl border-2 border-indigo-400 p-4 shadow-sm space-y-3">
+              <div class="text-xs font-bold text-indigo-700">캠페인 정보 수정</div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">제품 / 캠페인명</label>
+                <input data-edit-prod-name="${p.id}" type="text" value="${escapeHtml(p.name)}" class="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">목표 인원 (명)</label>
+                  <input data-edit-prod-target="${p.id}" type="number" min="1" value="${p.target}" class="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">기본 사용일수 (일)</label>
+                  <input data-edit-prod-days="${p.id}" type="number" min="1" value="${p.defaultDays}" class="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button data-prod-edit-cancel="${p.id}" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">취소</button>
+                <button data-prod-edit-save="${p.id}" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">저장</button>
+              </div>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-base font-bold text-slate-900">${escapeHtml(p.name)}</h3>
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 shrink-0">기본 사용 ${p.defaultDays}일</span>
+              </div>
+              <div class="mt-3 grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2.5">
+                <div><p class="text-[11px] text-slate-500">지원자</p><p class="text-sm font-bold text-slate-800">${items.length}명</p></div>
+                <div><p class="text-[11px] text-slate-500">계약 확정</p><p class="text-sm font-bold text-indigo-600">${contracted}명</p></div>
+                <div><p class="text-[11px] text-slate-500">납품 완료</p><p class="text-sm font-bold text-emerald-600">${completed}/${p.target}명</p></div>
+              </div>
+              <div class="mt-3">
+                <div class="flex justify-between text-xs text-slate-500 mb-1">
+                  <span>목표 달성률</span>
+                  <span class="font-semibold text-slate-700">${pct}%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-indigo-600 rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button data-filter-product="${escapeHtml(p.name)}" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">이 제품 파이프라인 보기 →</button>
+              <div class="flex items-center gap-1.5">
+                ${isDeleting ? `
+                  <span class="text-[11px] text-rose-600 font-semibold">삭제할까요?</span>
+                  <button data-prod-del-confirm="${p.id}" type="button" class="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold">확인</button>
+                  <button data-prod-del-cancel="${p.id}" type="button" class="px-2 py-0.5 rounded border border-slate-200 text-[11px] text-slate-600">취소</button>
+                ` : `
+                  <button data-prod-edit="${p.id}" type="button" class="px-2 py-1 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100">수정</button>
+                  <button data-prod-del="${p.id}" type="button" class="px-2 py-1 rounded-md border border-rose-200 text-xs font-medium text-rose-600 hover:bg-rose-50">삭제</button>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderQuickTags() {
+      const container = document.getElementById('quickTagContainer');
+      container.innerHTML = state.availableTags.map(tag => {
+        const active = state.modalTags.has(tag);
+        return `
+          <button data-toggle-tag="${escapeHtml(tag)}" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition ${active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+            #${escapeHtml(tag)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderFeedbackTimeline() {
+      const listEl = document.getElementById('feedbackTimelineList');
+      document.getElementById('feedbackCountBadge').textContent = `${state.modalFeedbacks.length}건`;
+      if (!state.modalFeedbacks.length) {
+        listEl.innerHTML = '<li class="text-slate-400 py-1">아직 기록된 피드백이 없습니다.</li>';
+        return;
+      }
+      listEl.innerHTML = state.modalFeedbacks.map((fb, idx) => `
+        <li class="flex items-start justify-between gap-2 bg-white rounded-lg px-2.5 py-1.5 border border-indigo-100">
+          <div>
+            <span class="font-semibold text-indigo-700 mr-2">${escapeHtml(fb.date)}</span>
+            <span class="text-slate-700">${escapeHtml(fb.text)}</span>
+          </div>
+          <button data-del-fb="${idx}" type="button" class="text-slate-400 hover:text-rose-600 shrink-0" title="삭제">✕</button>
+        </li>
+      `).join('');
+    }
+
+    function toggleCollabSection(stageVal) {
+      const sec = document.getElementById('collabOnlySection');
+      if (!sec) return;
+      const isCollab = COLLAB_STAGES.includes(stageVal);
+      sec.classList.toggle('hidden', !isCollab);
+    }
+
+    function openApplicantModal(applicantId = null) {
+      const modal = document.getElementById('applicantModal');
+      const form = document.getElementById('applicantForm');
+      form.reset();
+      document.getElementById('modalDeleteConfirmWrap').classList.add('hidden');
+      document.getElementById('modalDeleteConfirmWrap').classList.remove('flex');
+      document.getElementById('newFeedbackDate').value = new Date().toISOString().slice(0, 10);
+
+      if (applicantId) {
+        const a = state.applicants.find(x => x.id === applicantId);
+        if (!a) return;
+        document.getElementById('applicantModalTitle').textContent = `${a.name} 상세 정보 · 피드백 관리`;
+        document.getElementById('editApplicantId').value = a.id;
+        document.getElementById('fieldName').value = a.name || '';
+        document.getElementById('fieldAge').value = a.age || '';
+        document.getElementById('fieldGender').value = a.gender || '여성';
+        document.getElementById('fieldPhone').value = a.phone || '';
+        document.getElementById('fieldProduct').value = a.product || state.products[0]?.name || '';
+        document.getElementById('fieldStage').value = a.stage || '모집';
+        document.getElementById('fieldModelType').value = a.modelType || '셀프캠';
+        document.getElementById('fieldMediaScope').value = a.mediaScope || '전체매체';
+        document.getElementById('fieldNotes').value = a.notes || '';
+        document.getElementById('fieldStartDate').value = a.startDate || '';
+        document.getElementById('fieldEndDate').value = a.endDate || '';
+        document.getElementById('fieldFee').value = a.fee || '';
+        document.getElementById('fieldPayStatus').value = a.payStatus || '미정';
+        document.getElementById('fieldContractRef').value = a.contractRef || '';
+        document.getElementById('fieldMyDriveUrl').value = a.myDriveUrl || '';
+        state.modalMailLinks = structuredClone(getMailLinks(a));
+        document.getElementById('fieldPhotoData').value = a.photo || '';
+        document.getElementById('fieldPhotoUrl').value = (a.photo && a.photo.startsWith('http')) ? a.photo : '';
+        updateModalPhotoPreview(a.photo || '');
+        state.modalTags = new Set(a.tags || []);
+        state.modalFeedbacks = structuredClone(a.feedbacks || []);
+        document.getElementById('modalDeleteZone').classList.remove('hidden');
+        document.getElementById('modalDeleteZone').classList.add('flex');
+      } else {
+        document.getElementById('applicantModalTitle').textContent = '새 지원자 / 모델 등록';
+        document.getElementById('editApplicantId').value = '';
+        document.getElementById('fieldStage').value = '모집';
+        if (state.productFilter !== 'ALL') {
+          document.getElementById('fieldProduct').value = state.productFilter;
+        }
+        document.getElementById('fieldPhotoData').value = '';
+        document.getElementById('fieldPhotoUrl').value = '';
+        updateModalPhotoPreview('');
+        state.modalMailLinks = [];
+        state.modalTags = new Set();
+        state.modalFeedbacks = [];
+        document.getElementById('modalDeleteZone').classList.add('hidden');
+        document.getElementById('modalDeleteZone').classList.remove('flex');
+      }
+      toggleCollabSection(document.getElementById('fieldStage').value);
+      renderQuickTags();
+      renderMailLinksList();
+      renderFeedbackTimeline();
+      modal.classList.remove('hidden');
+    }
+
+    function closeApplicantModal() {
+      document.getElementById('applicantModal').classList.add('hidden');
+    }
+
+    function formatPhone(raw) {
+      const digits = raw.replace(/\D/g, '');
+      if (digits.length === 11) return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+      if (digits.length === 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+      return raw;
+    }
+
+    function parseMailLines(text, defaultProduct) {
+      const trimmed = text.trim();
+      // 1) Try JSON array from Mailplug Aside (supports ```json ... ``` fences too)
+      const jsonMatch = trimmed.match(/\[[\s\S]*\]/);
+      if (jsonMatch) {
+        try {
+          const arr = JSON.parse(jsonMatch[0]);
+          if (Array.isArray(arr) && arr.length && typeof arr[0] === 'object') {
+            return arr.filter(x => x && x.name).map(x => {
+              const age = Number(x.age) || '';
+              const tags = Array.isArray(x.tags) ? [...x.tags] : [];
+              if (age >= 40 && !tags.includes('4050')) tags.push('4050');
+              else if (age >= 20 && age < 40 && !tags.includes('2030')) tags.push('2030');
+              let mailLinks = [];
+              if (Array.isArray(x.mailLinks)) {
+                mailLinks = x.mailLinks
+                  .filter(l => l && l.url)
+                  .map(l => ({ title: String(l.title || '메일 링크').trim(), url: String(l.url).trim() }));
+              } else if (x.sourceUrl) {
+                mailLinks = [{ title: '포트폴리오/드라이브', url: String(x.sourceUrl).trim() }];
+              }
+              return {
+                product: (x.product || defaultProduct).trim(),
+                name: String(x.name).trim(),
+                age,
+                gender: x.gender === '남성' || x.gender === '남' ? '남성' : (x.gender === '여성' || x.gender === '여' ? '여성' : '미상'),
+                phone: x.phone ? formatPhone(String(x.phone)) : '',
+                mailLinks,
+                sourceUrl: mailLinks[0]?.url || '',
+                tags,
+                notes: x.notes ? String(x.notes).trim() : 'Aside 추출 등록'
+              };
+            });
+          }
+        } catch (e) { /* fall through to line parser */ }
+      }
+
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsedMap = new Map();
+
+      lines.forEach(line => {
+        let clean = line.replace(/\[받은\s*메일함\]|\[보낸\s*메일함\]|\[전체메일\]/g, ' ').trim();
+        let product = defaultProduct;
+        const bracketMatch = clean.match(/\[([^\]]+)\]/);
+        if (bracketMatch) {
+          product = bracketMatch[1].trim();
+          clean = clean.replace(bracketMatch[0], ' ').trim();
+        } else {
+          for (const p of state.products) {
+            if (clean.includes(p.name)) {
+              product = p.name;
+              clean = clean.replace(p.name, ' ').trim();
+              break;
+            }
+          }
+        }
+
+        const isExtraPhoto = /추가\s*사진|추가첨부|추가영상/.test(clean);
+        const slashMatch = clean.match(/([가-힣a-zA-Z]{2,10})\s*\/\s*(\d{1,3})\s*\/\s*(?:(남|여|남성|여성)\s*\/\s*)?(01[016789][-\s]?\d{3,4}[-\s]?\d{4})/);
+        if (slashMatch) {
+          const name = slashMatch[1].trim();
+          const age = Number(slashMatch[2]);
+          const gRaw = slashMatch[3];
+          const gender = gRaw ? (gRaw.startsWith('남') ? '남성' : '여성') : '미상';
+          const phone = formatPhone(slashMatch[4]);
+          const key = `${product}_${name}`;
+          const prev = parsedMap.get(key);
+          const tags = new Set(prev?.tags || []);
+          if (age >= 40) tags.add('4050');
+          else if (age >= 20) tags.add('2030');
+          if (isExtraPhoto) tags.add('추가사진');
+
+          parsedMap.set(key, {
+            product,
+            name,
+            age,
+            gender: prev?.gender && prev.gender !== '미상' ? prev.gender : gender,
+            phone,
+            tags: Array.from(tags),
+            notes: prev?.notes || (isExtraPhoto ? '추가사진 첨부' : '메일플러그 일괄 등록')
+          });
+          return;
+        }
+
+        const nameMatch = clean.match(/([가-힣]{2,5})\s*(?:추가\s*사진|추가첨부|추가영상)/);
+        if (nameMatch) {
+          const name = nameMatch[1].trim();
+          const key = `${product}_${name}`;
+          const prev = parsedMap.get(key);
+          if (prev) {
+            if (!prev.tags.includes('추가사진')) prev.tags.push('추가사진');
+            prev.notes = prev.notes.includes('추가사진') ? prev.notes : `${prev.notes} · 추가사진 있음`;
+          } else {
+            parsedMap.set(key, {
+              product,
+              name,
+              age: '',
+              gender: '미상',
+              phone: '',
+              tags: ['추가사진'],
+              notes: '추가사진 메일 수신'
+            });
+          }
+          return;
+        }
+
+        const phoneMatch = clean.match(/(01[016789][-\s]?\d{3,4}[-\s]?\d{4})/);
+        const ageMatch = clean.match(/(?:^|\s|\/)(\d{2})(?:\s|세|\/|$)/);
+        const korTokens = clean.match(/[가-힣]{2,4}/g) || [];
+        const name = korTokens.length ? korTokens[korTokens.length - 1] : '';
+        if (name) {
+          const age = ageMatch ? Number(ageMatch[1]) : '';
+          const tags = [];
+          if (age >= 40) tags.push('4050');
+          else if (age >= 20) tags.push('2030');
+          parsedMap.set(`${product}_${name}`, {
+            product,
+            name,
+            age,
+            gender: /남성|남자|\b남\b/.test(clean) ? '남성' : (/여성|여자|\b여\b/.test(clean) ? '여성' : '미상'),
+            phone: phoneMatch ? formatPhone(phoneMatch[1]) : '',
+            tags,
+            notes: '메일플러그 일괄 등록'
+          });
+        }
+      });
+
+      return Array.from(parsedMap.values());
+    }
+
+    function renderParsedPreview() {
+      const wrap = document.getElementById('parsedPreviewWrap');
+      const tbody = document.getElementById('parsedPreviewBody');
+      const btnImport = document.getElementById('btnImportParsed');
+      const label = document.getElementById('parsedCountLabel');
+
+      if (!state.parsedPreview.length) {
+        wrap.classList.add('hidden');
+        btnImport.disabled = true;
+        label.textContent = '추출된 항목이 없습니다. 형식을 확인해주세요.';
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      btnImport.disabled = false;
+      label.textContent = `총 ${state.parsedPreview.length}건 추출 완료 (성별·특이사항 수정 가능)`;
+
+      tbody.innerHTML = state.parsedPreview.map((item, idx) => `
+        <tr>
+          <td class="py-1.5 px-3 font-medium text-indigo-700">${escapeHtml(item.product)}</td>
+          <td class="py-1.5 px-3 font-bold text-slate-900">${escapeHtml(item.name)}</td>
+          <td class="py-1.5 px-3">${item.age ? item.age + '세' : '-'}</td>
+          <td class="py-1.5 px-3">
+            <select data-parse-gender="${idx}" class="border border-slate-200 rounded px-1.5 py-0.5 bg-white">
+              <option value="여성" ${item.gender === '여성' ? 'selected' : ''}>여성</option>
+              <option value="남성" ${item.gender === '남성' ? 'selected' : ''}>남성</option>
+              <option value="미상" ${item.gender === '미상' ? 'selected' : ''}>미상</option>
+            </select>
+          </td>
+          <td class="py-1.5 px-3 min-w-[180px]">
+            <div class="flex flex-wrap gap-1 mb-1">${(item.tags || []).map(t => `<span class="px-1 bg-slate-100 rounded text-[10px]">#${escapeHtml(t)}</span>`).join('')}</div>
+            <input data-parse-notes="${idx}" type="text" value="${escapeHtml(item.notes)}" class="w-full border border-slate-200 rounded px-2 py-0.5" />
+          </td>
+          <td class="py-1.5 px-3 space-y-1 min-w-[200px]">
+            <div class="flex flex-wrap gap-1">${(item.mailLinks || []).map(l => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-semibold">${escapeHtml(l.title)} ↗</a>`).join('') || '<span class="text-[10px] text-slate-400">메일 링크 없음</span>'}</div>
+            <input data-parse-mydrive="${idx}" type="text" value="${escapeHtml(item.myDriveUrl || '')}" placeholder="내 드라이브 링크 (자동매칭)" class="w-full border border-emerald-200 bg-emerald-50/40 rounded px-2 py-0.5 text-[11px]" />
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function exportCsv() {
+      const headers = ['이름', '제품/캠페인', '구분', '매체활용범위', '진행단계', '나이', '성별', '연락처', '태그', '특이사항', '계약시작일', '사용만료일', '단가(원)', '입금상태', '계약서보관', '소스링크', '피드백히스토리'];
+      const rows = getFilteredByProduct().map(a => [
+        a.name,
+        a.product,
+        a.modelType || '셀프캠',
+        a.mediaScope || '전체매체',
+        a.stage,
+        a.age || '',
+        a.gender,
+        a.phone || '',
+        (a.tags || []).join(', '),
+        a.notes || '',
+        a.startDate || '',
+        a.endDate || '',
+        a.fee || 0,
+        a.payStatus,
+        a.contractRef || '',
+        getMailLinks(a).map(l => `${l.title}: ${l.url}`).join(' | '),
+        (a.feedbacks || []).map(f => `[${f.date}] ${f.text}`).join(' | ')
+      ]);
+      const csvContent = '\uFEFF' + [headers, ...rows]
+        .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `셀프캠_노션DB_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast('노션 가져오기용 CSV 파일이 다운로드되었습니다.', 'success');
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('btnGoToDbFromDash').addEventListener('click', () => switchTab('table'));
+
+      document.getElementById('globalProductFilter').addEventListener('change', e => {
+        state.productFilter = e.target.value;
+        state.selectedIds.clear();
+        renderCurrentTab();
+      });
+
+      document.getElementById('screeningSearch').addEventListener('input', renderScreening);
+      document.getElementById('screeningGenderFilter').addEventListener('change', renderScreening);
+      document.getElementById('screeningAgeFilter').addEventListener('change', renderScreening);
+      document.getElementById('kanbanSearch').addEventListener('input', renderKanban);
+      document.getElementById('kanbanGenderFilter').addEventListener('change', renderKanban);
+      document.getElementById('kanbanAgeFilter').addEventListener('change', renderKanban);
+      document.getElementById('kanbanScopeFilter').addEventListener('change', renderKanban);
+      document.getElementById('kanbanSortFilter').addEventListener('change', renderKanban);
+      document.getElementById('btnCollabModeBoard').addEventListener('click', () => { state.collabViewMode = 'board'; renderKanban(); });
+      document.getElementById('btnCollabModeTable').addEventListener('click', () => { state.collabViewMode = 'table'; renderKanban(); });
+
+      document.getElementById('btnWsOpenModal').addEventListener('click', () => {
+        if (state.activeCollabId) openApplicantModal(state.activeCollabId);
+      });
+      document.getElementById('btnWsCopyMsg').addEventListener('click', async () => {
+        const txt = document.getElementById('wsMessageText').value;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);
+          else throw new Error('fallback');
+        } catch (e) {
+          const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        }
+        showToast('안내 문구가 복사되었습니다.', 'success');
+      });
+      document.getElementById('btnWsNextStage').addEventListener('click', () => {
+        const a = state.applicants.find(x => x.id === state.activeCollabId);
+        if (!a) return;
+        const idx = COLLAB_STAGES.indexOf(a.stage);
+        if (idx >= 0 && idx < COLLAB_STAGES.length - 1) {
+          a.stage = COLLAB_STAGES[idx + 1];
+          if (a.stage === '입금') a.payStatus = '입금완료';
+          saveState();
+          renderKanban();
+          showToast(`${a.name} → "${a.stage}" 단계로 이동했습니다.`, 'success');
+        }
+      });
+      document.getElementById('btnWsSaveDelivery').addEventListener('click', () => {
+        const a = state.applicants.find(x => x.id === state.activeCollabId);
+        if (!a) return;
+        a.firstDeliveryUrl = document.getElementById('wsFirstLink').value.trim();
+        a.feedbackNote = document.getElementById('wsFeedbackNote').value.trim();
+        a.finalDeliveryUrl = document.getElementById('wsFinalLink').value.trim();
+        saveState();
+        renderKanban();
+        showToast(`${a.name} 납품·피드백 정보가 저장되었습니다.`, 'success');
+      });
+
+      // Card stage dropdown toggle + Drag & Drop
+      let draggedApplicantId = null;
+      ['screeningBoard', 'kanbanBoard'].forEach(boardId => {
+        const bEl = document.getElementById(boardId);
+        bEl.addEventListener('click', e => {
+          const toggleBtn = e.target.closest('[data-toggle-links]');
+          if (toggleBtn) {
+            e.stopPropagation();
+            const id = toggleBtn.dataset.toggleLinks;
+            if (state.expandedLinksIds.has(id)) state.expandedLinksIds.delete(id);
+            else state.expandedLinksIds.add(id);
+            renderScreening();
+            return;
+          }
+          if (e.target.closest('a, select, button, input, label')) return;
+          const card = e.target.closest('[data-card-id]');
+          if (!card) return;
+          const id = card.dataset.cardId;
+          if (boardId === 'kanbanBoard') state.activeCollabId = id;
+          if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+          else state.selectedIds.add(id);
+          renderCurrentTab();
+        });
+        bEl.addEventListener('dblclick', e => {
+          if (e.target.closest('a, select, button, input, label')) return;
+          const card = e.target.closest('[data-card-id]');
+          if (!card) return;
+          openApplicantModal(card.dataset.cardId);
+        });
+      });
+      ['screeningBoard', 'kanbanBoard'].forEach(boardId => {
+        const board = document.getElementById(boardId);
+        board.addEventListener('change', e => {
+          if (e.target.matches('[data-card-check]')) {
+            const id = e.target.dataset.cardCheck;
+            if (e.target.checked) state.selectedIds.add(id);
+            else state.selectedIds.delete(id);
+            renderCurrentTab();
+            return;
+          }
+          if (e.target.matches('[data-card-stage]')) {
+            const item = state.applicants.find(a => a.id === e.target.dataset.cardStage);
+            if (!item) return;
+            item.stage = e.target.value;
+            if (item.stage === '입금') item.payStatus = '입금완료';
+            saveState();
+            renderCurrentTab();
+            showToast(`${item.name} → "${item.stage}" 단계로 이동`, 'success');
+          }
+        });
+        board.addEventListener('dragstart', e => {
+          const card = e.target.closest('[data-drag-id]');
+          if (!card) return;
+          draggedApplicantId = card.dataset.dragId;
+          card.classList.add('opacity-50');
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        });
+        board.addEventListener('dragend', e => {
+          const card = e.target.closest('[data-drag-id]');
+          if (card) card.classList.remove('opacity-50');
+          board.querySelectorAll('.stage-drop-zone').forEach(z => z.classList.remove('ring-2', 'ring-indigo-400', 'bg-indigo-50/40'));
+          draggedApplicantId = null;
+        });
+        board.addEventListener('dragover', e => {
+          const zone = e.target.closest('[data-drop-stage]');
+          if (!zone) return;
+          e.preventDefault();
+          zone.classList.add('ring-2', 'ring-indigo-400', 'bg-indigo-50/40');
+        });
+        board.addEventListener('dragleave', e => {
+          const zone = e.target.closest('[data-drop-stage]');
+          if (zone && !zone.contains(e.relatedTarget)) {
+            zone.classList.remove('ring-2', 'ring-indigo-400', 'bg-indigo-50/40');
+          }
+        });
+        board.addEventListener('drop', e => {
+          const zone = e.target.closest('[data-drop-stage]');
+          if (!zone || !draggedApplicantId) return;
+          e.preventDefault();
+          zone.classList.remove('ring-2', 'ring-indigo-400', 'bg-indigo-50/40');
+          const targetStage = zone.dataset.dropStage;
+          const item = state.applicants.find(a => a.id === draggedApplicantId);
+          if (item && item.stage !== targetStage) {
+            item.stage = targetStage;
+            if (item.stage === '입금') item.payStatus = '입금완료';
+            saveState();
+            renderCurrentTab();
+            showToast(`${item.name} → "${targetStage}" 단계로 이동`, 'success');
+          }
+        });
+      });
+
+      ['tableSearch', 'tablePoolFilter', 'tableStageFilter', 'tableGenderFilter', 'tableScopeFilter', 'tableAgeFilter', 'tableUsageFilter', 'tableSortFilter'].forEach(id => {
+        document.getElementById(id).addEventListener(id === 'tableSearch' ? 'input' : 'change', renderTable);
+      });
+
+      document.body.addEventListener('click', e => {
+        const editBtn = e.target.closest('[data-edit-id]');
+        if (editBtn) { openApplicantModal(editBtn.dataset.editId); return; }
+
+        const promoteBtn = e.target.closest('[data-promote-id]');
+        if (promoteBtn) {
+          const item = state.applicants.find(a => a.id === promoteBtn.dataset.promoteId);
+          if (item) {
+            item.stage = '최종계약';
+            saveState();
+            renderCurrentTab();
+            showToast(`${item.name} → 최종 협업(최종계약)으로 전환되었습니다.`, 'success');
+          }
+          return;
+        }
+
+        const moveBtn = e.target.closest('[data-move-id]');
+        if (moveBtn) {
+          const item = state.applicants.find(a => a.id === moveBtn.dataset.moveId);
+          if (!item) return;
+          const nextIdx = STAGES.indexOf(item.stage) + Number(moveBtn.dataset.dir);
+          if (nextIdx >= 0 && nextIdx < STAGES.length) {
+            item.stage = STAGES[nextIdx];
+            if (item.stage === '입금') item.payStatus = '입금완료';
+            saveState();
+            renderCurrentTab();
+            showToast(`${item.name} → "${item.stage}" 단계로 이동`, 'success');
+          }
+          return;
+        }
+
+        const filterProdBtn = e.target.closest('[data-filter-product]');
+        if (filterProdBtn) {
+          state.productFilter = filterProdBtn.dataset.filterProduct;
+          document.getElementById('globalProductFilter').value = state.productFilter;
+          switchTab('screening');
+          return;
+        }
+
+        const prodEditBtn = e.target.closest('[data-prod-edit]');
+        if (prodEditBtn) {
+          editingProductId = prodEditBtn.dataset.prodEdit;
+          deletingProductId = null;
+          renderProducts();
+          return;
+        }
+
+        const prodEditCancel = e.target.closest('[data-prod-edit-cancel]');
+        if (prodEditCancel) {
+          editingProductId = null;
+          renderProducts();
+          return;
+        }
+
+        const prodEditSave = e.target.closest('[data-prod-edit-save]');
+        if (prodEditSave) {
+          const pid = prodEditSave.dataset.prodEditSave;
+          const prod = state.products.find(x => x.id === pid);
+          if (!prod) return;
+          const newName = document.querySelector(`[data-edit-prod-name="${pid}"]`).value.trim();
+          const newTarget = Number(document.querySelector(`[data-edit-prod-target="${pid}"]`).value) || 10;
+          const newDays = Number(document.querySelector(`[data-edit-prod-days="${pid}"]`).value) || 180;
+          if (!newName) { showToast('제품/캠페인명을 입력하세요.', 'warn'); return; }
+          if (newName !== prod.name && state.products.some(x => x.id !== pid && x.name === newName)) {
+            showToast('이미 같은 이름의 캠페인이 있습니다.', 'warn');
+            return;
+          }
+          const oldName = prod.name;
+          prod.name = newName;
+          prod.target = newTarget;
+          prod.defaultDays = newDays;
+          if (oldName !== newName) {
+            state.applicants.forEach(a => { if (a.product === oldName) a.product = newName; });
+            if (state.productFilter === oldName) state.productFilter = newName;
+          }
+          editingProductId = null;
+          saveState();
+          syncProductDropdowns();
+          renderProducts();
+          showToast(`"${newName}" 캠페인 정보가 수정되었습니다.`, 'success');
+          return;
+        }
+
+        const prodDelBtn = e.target.closest('[data-prod-del]');
+        if (prodDelBtn) {
+          deletingProductId = prodDelBtn.dataset.prodDel;
+          editingProductId = null;
+          renderProducts();
+          return;
+        }
+
+        const prodDelCancel = e.target.closest('[data-prod-del-cancel]');
+        if (prodDelCancel) {
+          deletingProductId = null;
+          renderProducts();
+          return;
+        }
+
+        const prodDelConfirm = e.target.closest('[data-prod-del-confirm]');
+        if (prodDelConfirm) {
+          const pid = prodDelConfirm.dataset.prodDelConfirm;
+          const prod = state.products.find(x => x.id === pid);
+          state.products = state.products.filter(x => x.id !== pid);
+          if (prod && state.productFilter === prod.name) state.productFilter = 'ALL';
+          deletingProductId = null;
+          saveState();
+          syncProductDropdowns();
+          renderProducts();
+          showToast(`"${prod ? prod.name : ''}" 캠페인이 삭제되었습니다.`, 'info');
+          return;
+        }
+
+        const tagBtn = e.target.closest('[data-toggle-tag]');
+        if (tagBtn) {
+          const t = tagBtn.dataset.toggleTag;
+          if (state.modalTags.has(t)) state.modalTags.delete(t);
+          else state.modalTags.add(t);
+          renderQuickTags();
+          return;
+        }
+
+        const delLinkBtn = e.target.closest('[data-del-maillink]');
+        if (delLinkBtn) {
+          state.modalMailLinks.splice(Number(delLinkBtn.dataset.delMaillink), 1);
+          renderMailLinksList();
+          return;
+        }
+
+        const delFbBtn = e.target.closest('[data-del-fb]');
+        if (delFbBtn) {
+          state.modalFeedbacks.splice(Number(delFbBtn.dataset.delFb), 1);
+          renderFeedbackTimeline();
+        }
+      });
+
+      document.getElementById('fieldStage').addEventListener('change', e => {
+        toggleCollabSection(e.target.value);
+      });
+
+      document.getElementById('fieldModelType').addEventListener('change', e => {
+        if (e.target.value === '상세페이지모델') {
+          document.getElementById('fieldMediaScope').value = '자사몰한정';
+        }
+      });
+
+      document.getElementById('btnAddCustomTag').addEventListener('click', () => {
+        const input = document.getElementById('customTagInput');
+        const val = input.value.trim().replace(/^#/, '');
+        if (!val) return;
+        if (!state.availableTags.includes(val)) state.availableTags.push(val);
+        state.modalTags.add(val);
+        input.value = '';
+        saveState();
+        renderQuickTags();
+      });
+
+      document.getElementById('btnAddMailLink').addEventListener('click', () => {
+        const title = document.getElementById('newMailLinkTitle').value.trim();
+        const url = document.getElementById('newMailLinkUrl').value.trim();
+        if (!url) { showToast('추가할 URL을 입력하세요.', 'warn'); return; }
+        state.modalMailLinks.push({ title: title || '포트폴리오/링크', url });
+        document.getElementById('newMailLinkTitle').value = '';
+        document.getElementById('newMailLinkUrl').value = '';
+        renderMailLinksList();
+      });
+
+      document.getElementById('btnAddFeedbackLog').addEventListener('click', () => {
+        const date = document.getElementById('newFeedbackDate').value || new Date().toISOString().slice(0, 10);
+        const text = document.getElementById('newFeedbackText').value.trim();
+        if (!text) return;
+        state.modalFeedbacks.unshift({ date, text });
+        document.getElementById('newFeedbackText').value = '';
+        renderFeedbackTimeline();
+      });
+
+      document.getElementById('kanbanTableBody').addEventListener('change', e => {
+        if (e.target.matches('[data-card-stage]')) {
+          const item = state.applicants.find(a => a.id === e.target.dataset.cardStage);
+          if (item) {
+            item.stage = e.target.value;
+            if (item.stage === '입금') item.payStatus = '입금완료';
+            saveState();
+            renderKanban();
+            showToast(`${item.name} → "${item.stage}" 단계로 이동`, 'success');
+          }
+        }
+      });
+
+      document.getElementById('dbTableBody').addEventListener('change', e => {
+        if (e.target.matches('[data-inline-stage]')) {
+          const item = state.applicants.find(a => a.id === e.target.dataset.inlineStage);
+          if (item) {
+            item.stage = e.target.value;
+            if (item.stage === '입금') item.payStatus = '입금완료';
+            saveState();
+            renderTable();
+            showToast(`${item.name} 단계가 "${item.stage}"(으)로 변경되었습니다.`, 'success');
+          }
+        }
+        if (e.target.matches('[data-row-check]')) {
+          const id = e.target.dataset.rowCheck;
+          if (e.target.checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
+          updateBulkBar();
+        }
+      });
+
+      document.getElementById('selectAllRows').addEventListener('change', e => {
+        document.querySelectorAll('.row-checkbox').forEach(cb => {
+          cb.checked = e.target.checked;
+          if (e.target.checked) state.selectedIds.add(cb.dataset.rowCheck);
+          else state.selectedIds.delete(cb.dataset.rowCheck);
+        });
+        updateBulkBar();
+      });
+
+      function runBulkMove(selectId) {
+        const targetStage = document.getElementById(selectId).value;
+        state.applicants.forEach(a => {
+          if (state.selectedIds.has(a.id)) {
+            a.stage = targetStage;
+            if (targetStage === '입금') a.payStatus = '입금완료';
+          }
+        });
+        const count = state.selectedIds.size;
+        state.selectedIds.clear();
+        saveState();
+        renderCurrentTab();
+        showToast(`${count}명을 "${targetStage}" 단계로 일괄 이동했습니다.`, 'success');
+      }
+
+      function runBulkDelete() {
+        const count = state.selectedIds.size;
+        state.applicants = state.applicants.filter(a => !state.selectedIds.has(a.id));
+        state.selectedIds.clear();
+        saveState();
+        renderCurrentTab();
+        showToast(`${count}명이 삭제되었습니다.`, 'info');
+      }
+
+      document.getElementById('btnScreeningClearSel').addEventListener('click', () => { state.selectedIds.clear(); renderCurrentTab(); });
+      document.getElementById('btnKanbanClearSel').addEventListener('click', () => { state.selectedIds.clear(); renderCurrentTab(); });
+      document.getElementById('btnScreeningBulkMove').addEventListener('click', () => runBulkMove('screeningBulkStage'));
+      document.getElementById('btnKanbanBulkMove').addEventListener('click', () => runBulkMove('kanbanBulkStage'));
+      document.getElementById('btnScreeningBulkDelAsk').addEventListener('click', () => {
+        document.getElementById('screeningBulkDelConfirmWrap').classList.remove('hidden');
+        document.getElementById('screeningBulkDelConfirmWrap').classList.add('flex');
+      });
+      document.getElementById('btnScreeningBulkDelCancel').addEventListener('click', () => {
+        document.getElementById('screeningBulkDelConfirmWrap').classList.add('hidden');
+      });
+      document.getElementById('btnScreeningBulkDelConfirm').addEventListener('click', runBulkDelete);
+
+      document.getElementById('btnKanbanBulkDelAsk').addEventListener('click', () => {
+        document.getElementById('kanbanBulkDelConfirmWrap').classList.remove('hidden');
+        document.getElementById('kanbanBulkDelConfirmWrap').classList.add('flex');
+      });
+      document.getElementById('btnKanbanBulkDelCancel').addEventListener('click', () => {
+        document.getElementById('kanbanBulkDelConfirmWrap').classList.add('hidden');
+      });
+      document.getElementById('btnKanbanBulkDelConfirm').addEventListener('click', runBulkDelete);
+
+      document.getElementById('btnBulkMoveStage').addEventListener('click', () => {
+        const targetStage = document.getElementById('bulkStageSelect').value;
+        state.applicants.forEach(a => {
+          if (state.selectedIds.has(a.id)) {
+            a.stage = targetStage;
+            if (targetStage === '입금') a.payStatus = '입금완료';
+          }
+        });
+        const count = state.selectedIds.size;
+        state.selectedIds.clear();
+        saveState();
+        renderTable();
+        showToast(`${count}명을 "${targetStage}" 단계로 이동했습니다.`, 'success');
+      });
+
+      document.getElementById('btnBulkDeleteAsk').addEventListener('click', () => {
+        document.getElementById('bulkDeleteConfirmWrap').classList.remove('hidden');
+        document.getElementById('bulkDeleteConfirmWrap').classList.add('flex');
+      });
+      document.getElementById('btnBulkDeleteCancel').addEventListener('click', () => {
+        document.getElementById('bulkDeleteConfirmWrap').classList.add('hidden');
+      });
+      document.getElementById('btnBulkDeleteConfirm').addEventListener('click', () => {
+        const count = state.selectedIds.size;
+        state.applicants = state.applicants.filter(a => !state.selectedIds.has(a.id));
+        state.selectedIds.clear();
+        saveState();
+        renderTable();
+        showToast(`${count}명이 삭제되었습니다.`, 'info');
+      });
+
+      document.getElementById('fieldPhotoFile').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageToDataUrl(file);
+          document.getElementById('fieldPhotoData').value = dataUrl;
+          document.getElementById('fieldPhotoUrl').value = '';
+          updateModalPhotoPreview(dataUrl);
+          showToast('얼굴사진이 업로드되었습니다.', 'success');
+        } catch (err) {
+          showToast('이미지를 불러오지 못했습니다.', 'error');
+        }
+        e.target.value = '';
+      });
+
+      document.getElementById('fieldPhotoUrl').addEventListener('input', e => {
+        const url = e.target.value.trim();
+        document.getElementById('fieldPhotoData').value = '';
+        updateModalPhotoPreview(url);
+      });
+
+      document.getElementById('btnClearPhoto').addEventListener('click', () => {
+        document.getElementById('fieldPhotoData').value = '';
+        document.getElementById('fieldPhotoUrl').value = '';
+        updateModalPhotoPreview('');
+      });
+
+      document.getElementById('applicantModal').addEventListener('paste', async e => {
+        const items = e.clipboardData?.items || [];
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            e.preventDefault();
+            const blob = item.getAsFile();
+            if (blob) {
+              const dataUrl = await compressImageToDataUrl(blob);
+              document.getElementById('fieldPhotoData').value = dataUrl;
+              document.getElementById('fieldPhotoUrl').value = '';
+              updateModalPhotoPreview(dataUrl);
+              showToast('클립보드 사진이 붙여넣기 되었습니다.', 'success');
+            }
+            break;
+          }
+        }
+      });
+
+      document.getElementById('btnOpenAddModal').addEventListener('click', () => openApplicantModal(null));
+      document.getElementById('btnCloseApplicantModal').addEventListener('click', closeApplicantModal);
+      document.getElementById('btnCancelApplicantModal').addEventListener('click', closeApplicantModal);
+
+      document.getElementById('btnDeleteSingleAsk').addEventListener('click', () => {
+        document.getElementById('modalDeleteConfirmWrap').classList.remove('hidden');
+        document.getElementById('modalDeleteConfirmWrap').classList.add('flex');
+      });
+      document.getElementById('btnDeleteSingleCancel').addEventListener('click', () => {
+        document.getElementById('modalDeleteConfirmWrap').classList.add('hidden');
+      });
+      document.getElementById('btnDeleteSingleConfirm').addEventListener('click', () => {
+        const id = document.getElementById('editApplicantId').value;
+        state.applicants = state.applicants.filter(a => a.id !== id);
+        saveState();
+        closeApplicantModal();
+        renderCurrentTab();
+        showToast('지원자가 삭제되었습니다.', 'info');
+      });
+
+      document.getElementById('applicantForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const id = document.getElementById('editApplicantId').value;
+        const payload = {
+          id: id || 'a_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name: document.getElementById('fieldName').value.trim(),
+          age: Number(document.getElementById('fieldAge').value) || '',
+          gender: document.getElementById('fieldGender').value,
+          phone: document.getElementById('fieldPhone').value.trim(),
+          product: document.getElementById('fieldProduct').value,
+          stage: document.getElementById('fieldStage').value,
+          modelType: document.getElementById('fieldModelType').value,
+          mediaScope: document.getElementById('fieldMediaScope').value,
+          tags: Array.from(state.modalTags),
+          notes: document.getElementById('fieldNotes').value.trim(),
+          startDate: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? document.getElementById('fieldStartDate').value : '',
+          endDate: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? document.getElementById('fieldEndDate').value : '',
+          fee: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? (Number(document.getElementById('fieldFee').value) || 0) : 0,
+          payStatus: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? document.getElementById('fieldPayStatus').value : '미정',
+          contractRef: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? document.getElementById('fieldContractRef').value.trim() : '',
+          sourceUrl: state.modalMailLinks[0]?.url || '',
+          mailLinks: structuredClone(state.modalMailLinks),
+          myDriveUrl: document.getElementById('fieldMyDriveUrl').value.trim(),
+          photo: document.getElementById('fieldPhotoData').value.trim() || document.getElementById('fieldPhotoUrl').value.trim(),
+          feedbacks: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? structuredClone(state.modalFeedbacks) : []
+        };
+
+        if (id) {
+          const idx = state.applicants.findIndex(a => a.id === id);
+          if (idx !== -1) state.applicants[idx] = { ...state.applicants[idx], ...payload };
+          showToast(`${payload.name} 정보가 저장되었습니다.`, 'success');
+        } else {
+          state.applicants.unshift(payload);
+          showToast(`${payload.name} 지원자가 등록되었습니다.`, 'success');
+        }
+        saveState();
+        closeApplicantModal();
+        renderCurrentTab();
+      });
+
+      document.getElementById('addProductForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = document.getElementById('newProductName').value.trim();
+        if (!name) return;
+        if (state.products.some(p => p.name === name)) {
+          showToast('이미 등록된 제품/캠페인명입니다.', 'warn');
+          return;
+        }
+        state.products.push({
+          id: 'p_' + Date.now(),
+          name,
+          target: Number(document.getElementById('newProductTarget').value) || 10,
+          defaultDays: Number(document.getElementById('newProductDays').value) || 180
+        });
+        document.getElementById('newProductName').value = '';
+        saveState();
+        syncProductDropdowns();
+        renderProducts();
+        showToast(`"${name}" 캠페인이 추가되었습니다.`, 'success');
+      });
+
+      const mailModal = document.getElementById('mailParserModal');
+      document.getElementById('btnOpenMailParser').addEventListener('click', () => mailModal.classList.remove('hidden'));
+      document.getElementById('btnCloseMailParser').addEventListener('click', () => mailModal.classList.add('hidden'));
+      document.getElementById('btnCancelMailParser').addEventListener('click', () => mailModal.classList.add('hidden'));
+
+      document.getElementById('btnCopyAsidePrompt').addEventListener('click', async () => {
+        const promptText = `이 폴더의 셀프캠/모델 지원 메일들을 읽고 아래 JSON 배열 형식으로만 출력해줘. (설명 없이 JSON 코드블록만 출력)
+[{"product":"제품명(예: 항산화셀프캠)","name":"지원자이름","age":나이숫자,"gender":"여성 또는 남성","phone":"010-0000-0000","mailLinks":[{"title":"링크제목(예: 포트폴리오 구글 드라이브, 인스타 등)","url":"https://..."}],"notes":"특이사항(동반출연 여부, 키/사이즈 등)"}]`;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(promptText);
+          } else {
+            throw new Error('fallback');
+          }
+        } catch (e) {
+          const ta = document.createElement('textarea');
+          ta.value = promptText;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast('Aside용 추출 프롬프트가 복사되었습니다! 메일플러그 Aside에 붙여넣으세요.', 'success');
+      });
+
+      document.getElementById('btnLoadSampleMails').addEventListener('click', () => {
+        document.getElementById('rawMailInput').value = [
+          '별이와검빵 [받은 메일함] 항산화셀프캠 손예지 추가사진',
+          '별이와검빵 [받은 메일함] 항산화셀프캠 손예지/49/01072171055',
+          '최다은 [받은 메일함] [항산화셀프캠] 최다은/31/010-6672-3016',
+          '강지훈 [받은 메일함] [항산화셀프캠] 강지훈/38/남/010-3321-8890',
+          '오유나 [받은 메일함] [수분장벽 크림 릴스] 오유나/27/여/010-5190-2214'
+        ].join('\n');
+      });
+
+      document.getElementById('btnRunMailParse').addEventListener('click', () => {
+        const text = document.getElementById('rawMailInput').value;
+        const defProd = document.getElementById('parserDefaultProduct').value;
+        state.parsedPreview = parseMailLines(text, defProd);
+        renderParsedPreview();
+      });
+
+      document.getElementById('parsedPreviewBody').addEventListener('change', e => {
+        if (e.target.matches('[data-parse-gender]')) {
+          state.parsedPreview[Number(e.target.dataset.parseGender)].gender = e.target.value;
+        }
+        if (e.target.matches('[data-parse-notes]')) {
+          state.parsedPreview[Number(e.target.dataset.parseNotes)].notes = e.target.value;
+        }
+        if (e.target.matches('[data-parse-source]')) {
+          state.parsedPreview[Number(e.target.dataset.parseSource)].sourceUrl = e.target.value.trim();
+        }
+        if (e.target.matches('[data-parse-mydrive]')) {
+          state.parsedPreview[Number(e.target.dataset.parseMydrive)].myDriveUrl = e.target.value.trim();
+        }
+      });
+
+      document.getElementById('inputBulkJsonFile').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          document.getElementById('rawMailInput').value = ev.target.result;
+          const defProd = document.getElementById('parserDefaultProduct').value;
+          state.parsedPreview = parseMailLines(ev.target.result, defProd);
+          renderParsedPreview();
+          showToast('JSON 파일을 불러와 파싱했습니다.', 'success');
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      function normalizeGender(g) {
+        if (!g) return '';
+        const s = String(g).trim();
+        if (s.startsWith('여')) return '여성';
+        if (s.startsWith('남')) return '남성';
+        return '';
+      }
+
+      document.getElementById('btnMatchDriveLinks').addEventListener('click', () => {
+        const raw = document.getElementById('driveLinksInput').value.trim();
+        if (!raw) { showToast('매칭할 드라이브 링크 목록을 입력하세요.', 'warn'); return; }
+        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        let matchedCount = 0;
+
+        lines.forEach(line => {
+          const urlMatch = line.match(/(https?:\/\/[^\s|,]+)/);
+          if (!urlMatch) return;
+          const url = urlMatch[1].trim();
+          const labelPart = line.replace(url, '').replace(/[|,]/g, ' ').trim();
+          // Match 이름-성별-나이 or 이름_성별_나이 or 이름/성별/나이
+          const m = labelPart.match(/([가-힣a-zA-Z]{2,10})\s*[-_\/\s]+\s*(여성|남성|여|남)\s*[-_\/\s]+\s*(\d{1,3})/);
+          if (!m) return;
+          const name = m[1].trim();
+          const gender = normalizeGender(m[2]);
+          const age = Number(m[3]);
+
+          // Match in parsedPreview
+          state.parsedPreview.forEach(item => {
+            if (item.name === name && Number(item.age) === age && (!gender || item.gender === '미상' || item.gender === gender)) {
+              item.myDriveUrl = url;
+              if (gender && item.gender === '미상') item.gender = gender;
+              matchedCount++;
+            }
+          });
+          // Match in existing DB
+          state.applicants.forEach(a => {
+            if (a.name === name && Number(a.age) === age && (!gender || a.gender === '미상' || a.gender === gender)) {
+              a.myDriveUrl = url;
+              if (gender && a.gender === '미상') a.gender = gender;
+              matchedCount++;
+            }
+          });
+        });
+
+        saveState();
+        renderParsedPreview();
+        renderCurrentTab();
+        document.getElementById('driveMatchResultLabel').textContent = matchedCount
+          ? `✅ 총 ${matchedCount}건의 이름·성별·나이 일치 항목에 내 드라이브 링크를 연결했습니다.`
+          : '⚠️ 일치하는 이름-성별-나이 항목을 찾지 못했습니다. (예: 고은별-여-29 https://...)';
+      });
+
+      document.getElementById('btnImportParsed').addEventListener('click', () => {
+        if (!state.parsedPreview.length) return;
+        let added = 0;
+        state.parsedPreview.forEach(item => {
+          if (item.product && !state.products.some(p => p.name === item.product)) {
+            state.products.push({ id: 'p_' + Date.now() + Math.random(), name: item.product, target: 10, defaultDays: 180 });
+          }
+          state.applicants.unshift({
+            id: 'a_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            name: item.name,
+            age: item.age,
+            gender: item.gender,
+            phone: item.phone,
+            product: item.product,
+            modelType: '셀프캠',
+            mediaScope: '전체매체',
+            stage: '분류',
+            tags: item.tags || [],
+            notes: item.notes,
+            startDate: '',
+            endDate: '',
+            fee: 0,
+            payStatus: '미정',
+            contractRef: '',
+            sourceUrl: item.mailLinks?.[0]?.url || item.sourceUrl || '',
+            mailLinks: item.mailLinks || (item.sourceUrl ? [{ title: '메일 링크', url: item.sourceUrl }] : []),
+            myDriveUrl: item.myDriveUrl || '',
+            feedbacks: []
+          });
+          added++;
+        });
+        state.parsedPreview = [];
+        document.getElementById('rawMailInput').value = '';
+        renderParsedPreview();
+        saveState();
+        syncProductDropdowns();
+        mailModal.classList.add('hidden');
+        switchTab('screening');
+        showToast(`${added}명의 지원자가 DB에 일괄 등록되었습니다.`, 'success');
+      });
+
+      document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
+      const backupModal = document.getElementById('backupModal');
+      const sheetModal = document.getElementById('sheetSyncModal');
+      document.getElementById('btnOpenSheetSync').addEventListener('click', () => {
+        document.getElementById('fieldSheetWebAppUrl').value = sheetSyncCfg.url || '';
+        document.getElementById('fieldSheetAutoSync').checked = sheetSyncCfg.autoSync !== false;
+        sheetModal.classList.remove('hidden');
+      });
+      document.getElementById('btnCloseSheetSync').addEventListener('click', () => sheetModal.classList.add('hidden'));
+      document.getElementById('btnCopyAppsScript').addEventListener('click', async () => {
+        const code = document.getElementById('appsScriptCodePreview').textContent;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(code);
+          else throw new Error('fallback');
+        } catch (e) {
+          const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        }
+        showToast('Apps Script 코드가 복사되었습니다!', 'success');
+      });
+      document.getElementById('btnSaveSheetConfig').addEventListener('click', () => {
+        sheetSyncCfg.url = document.getElementById('fieldSheetWebAppUrl').value.trim();
+        sheetSyncCfg.autoSync = document.getElementById('fieldSheetAutoSync').checked;
+        saveSheetCfg();
+        showToast(sheetSyncCfg.url ? '구글 시트 연동 URL이 저장되었습니다.' : '구글 시트 연동이 해제되었습니다.', 'success');
+      });
+      document.getElementById('btnPullFromSheet').addEventListener('click', () => {
+        sheetSyncCfg.url = document.getElementById('fieldSheetWebAppUrl').value.trim();
+        saveSheetCfg();
+        pullFromGoogleSheet(false);
+      });
+      document.getElementById('btnPushToSheet').addEventListener('click', () => {
+        sheetSyncCfg.url = document.getElementById('fieldSheetWebAppUrl').value.trim();
+        saveSheetCfg();
+        pushToGoogleSheet(false);
+      });
+
+      document.getElementById('btnOpenBackupModal').addEventListener('click', () => backupModal.classList.remove('hidden'));
+      document.getElementById('btnCloseBackupModal').addEventListener('click', () => backupModal.classList.add('hidden'));
+
+      function downloadJsonBackup() {
+        const blob = new Blob([JSON.stringify({ products: state.products, applicants: state.applicants, availableTags: state.availableTags }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `selfcam_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('JSON 백업 파일이 다운로드되었습니다.', 'success');
+      }
+      document.getElementById('btnQuickExportJson').addEventListener('click', downloadJsonBackup);
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify({ products: state.products, applicants: state.applicants, availableTags: state.availableTags }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `selfcam_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('JSON 백업 파일이 다운로드되었습니다.', 'success');
+      });
+
+      document.getElementById('inputImportJson').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (Array.isArray(data.applicants)) {
+              state.applicants = data.applicants;
+              if (Array.isArray(data.products) && data.products.length) state.products = data.products;
+              if (Array.isArray(data.availableTags) && data.availableTags.length) state.availableTags = data.availableTags;
+              saveState();
+              syncProductDropdowns();
+              renderCurrentTab();
+              backupModal.classList.add('hidden');
+              showToast('백업 데이터를 복원했습니다.', 'success');
+            }
+          } catch (err) {
+            showToast('올바른 JSON 백업 파일이 아닙니다.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnResetDemoAsk').addEventListener('click', () => {
+        document.getElementById('resetConfirmWrap').classList.remove('hidden');
+        document.getElementById('resetConfirmWrap').classList.add('flex');
+      });
+      document.getElementById('btnResetDemoCancel').addEventListener('click', () => {
+        document.getElementById('resetConfirmWrap').classList.add('hidden');
+      });
+      document.getElementById('btnResetDemoConfirm').addEventListener('click', () => {
+        state.products = structuredClone(DEFAULT_PRODUCTS);
+        state.applicants = structuredClone(DEFAULT_APPLICANTS);
+        state.availableTags = [...DEFAULT_TAGS];
+        saveState();
+        syncProductDropdowns();
+        renderCurrentTab();
+        document.getElementById('resetConfirmWrap').classList.add('hidden');
+        backupModal.classList.add('hidden');
+        showToast('샘플 데이터로 초기화되었습니다.', 'info');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      loadSheetCfg();
+      initStaticDropdowns();
+      syncProductDropdowns();
+      bindEvents();
+      switchTab('dashboard');
+      if (sheetSyncCfg.url) pullFromGoogleSheet(true);
+    });
+  </script>
+</body>
+</html>

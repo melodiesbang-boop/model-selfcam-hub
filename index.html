@@ -594,6 +594,11 @@
             </div>
             <ul id="mailLinksList" class="space-y-1 max-h-32 overflow-y-auto text-xs"></ul>
           </div>
+
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-1.5">
+            <label for="fieldBodyText" class="block text-xs font-bold text-slate-700">지원 메일 본문 원문 (bodyText)</label>
+            <textarea id="fieldBodyText" rows="5" class="w-full text-xs leading-relaxed border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-sans" placeholder="지원 메일 본문 원문이 여기에 표시됩니다."></textarea>
+          </div>
         </div>
 
         <!-- Collab-only Section (shown only for 최종계약 ~ 입금) -->
@@ -831,7 +836,7 @@ function doPost(e) {
     const rows = [headers, ...(items || []).map(item =&gt; headers.map(h =&gt; item[h] ?? ''))];
     sh.getRange(1, 1, rows.length, headers.length).setValues(rows);
   };
-  const appHeaders = ['id','name','age','gender','phone','product','modelType','mediaScope','stage','tags','notes','myDriveUrl','mailLinksJson','startDate','endDate','fee','payStatus','contractRef','firstDeliveryUrl','finalDeliveryUrl','feedbackNote','feedbacksJson','photo'];
+  const appHeaders = ['id','name','age','gender','phone','product','modelType','mediaScope','stage','tags','notes','bodyText','myDriveUrl','mailLinksJson','startDate','endDate','fee','payStatus','contractRef','firstDeliveryUrl','finalDeliveryUrl','feedbackNote','feedbacksJson','photo'];
   const prodHeaders = ['id','name','target','defaultDays','driveFolderUrl'];
   writeSheet('지원자_모델', appHeaders, data.applicants);
   writeSheet('제품_캠페인', prodHeaders, data.products);
@@ -1528,16 +1533,43 @@ function doPost(e) {
         phoneVal = formatPhone(phoneVal);
       }
 
+      const bodyText = String(
+        x.bodyText ||
+        (Array.isArray(x.emails)
+          ? x.emails.map(em => [em.subject ? `[제목] ${em.subject}` : '', em.bodyText || ''].filter(Boolean).join('\n')).filter(Boolean).join('\n\n---\n\n')
+          : '')
+      ).trim();
+
       const myDriveUrl = String(
         x.myDriveUrl ||
         x.matchedDriveUrl ||
         (String(x.sourceUrl || '').includes('drive.google.com') ? x.sourceUrl : '')
       ).trim();
+      const myDriveId = extractDriveFolderId(myDriveUrl);
 
       let mailLinks = cleanOriginalLinks(x.mailLinks || x['링크']);
       if (!mailLinks.length && Array.isArray(x.originalLinks)) {
         mailLinks = cleanOriginalLinks(x.originalLinks);
       }
+      // Also extract any URLs present in bodyText that were not in originalLinks
+      if (bodyText) {
+        const seenUrls = new Set(mailLinks.map(l => l.url));
+        const bodyUrls = bodyText.match(/https?:\/\/[^\s<>"'\])}]+/g) || [];
+        bodyUrls.forEach(u => {
+          const cleanU = u.replace(/[.,;!?]+$/, '');
+          if (!seenUrls.has(cleanU)) {
+            seenUrls.add(cleanU);
+            mailLinks.push({ title: cleanU, url: cleanU });
+          }
+        });
+      }
+      // Never duplicate myDriveUrl inside mailLinks (portfolio links)
+      mailLinks = mailLinks.filter(l => {
+        if (!l || !l.url) return false;
+        if (myDriveUrl && l.url === myDriveUrl) return false;
+        if (myDriveId && extractDriveFolderId(l.url) === myDriveId) return false;
+        return true;
+      });
       if (!mailLinks.length && x.sourceUrl && !String(x.sourceUrl).includes('drive.google.com')) {
         mailLinks = [{ title: '메일 링크', url: String(x.sourceUrl).trim() }];
       }
@@ -1555,7 +1587,8 @@ function doPost(e) {
         product: prodVal,
         myDriveUrl,
         mailLinks,
-        sourceUrl: mailLinks[0]?.url || myDriveUrl || String(x.sourceUrl || '').trim(),
+        sourceUrl: mailLinks[0]?.url || '',
+        bodyText,
         tags,
         notes: notesVal
       };
@@ -1582,6 +1615,7 @@ function doPost(e) {
         stage: STAGES.includes(a.stage) ? a.stage : '모집',
         tags: extracted ? extracted.tags : normalizeTags(a.tags),
         notes: extracted ? extracted.notes : String(a.notes || a['특이사항'] || ''),
+        bodyText: extracted ? extracted.bodyText : String(a.bodyText || ''),
         myDriveUrl: (() => {
           const direct = extracted ? extracted.myDriveUrl : String(a.myDriveUrl || a.matchedDriveUrl || '').trim();
           if (direct) return direct;
@@ -1597,8 +1631,19 @@ function doPost(e) {
     }
 
     function getMailLinks(a) {
-      if (Array.isArray(a.mailLinks) && a.mailLinks.length) return a.mailLinks;
-      if (a.sourceUrl) return [{ title: '메일 링크', url: a.sourceUrl }];
+      const myDriveId = extractDriveFolderId(a.myDriveUrl);
+      const isSameAsDrive = (u) => {
+        if (!u) return true;
+        if (a.myDriveUrl && u === a.myDriveUrl) return true;
+        if (myDriveId && extractDriveFolderId(u) === myDriveId) return true;
+        return false;
+      };
+      if (Array.isArray(a.mailLinks) && a.mailLinks.length) {
+        return a.mailLinks.filter(l => l && l.url && !isSameAsDrive(l.url));
+      }
+      if (a.sourceUrl && !isSameAsDrive(a.sourceUrl)) {
+        return [{ title: '메일 링크', url: a.sourceUrl }];
+      }
       return [];
     }
 
@@ -1919,7 +1964,7 @@ function doPost(e) {
         if (gender !== 'ALL' && a.gender !== gender) return false;
         if (!matchAgeGroup(a.age, ageF)) return false;
         const tagStr = normalizeTags(a.tags).join(' ');
-        if (q && !`${a.name} ${a.notes} ${tagStr} ${a.product} ${a.phone}`.toLowerCase().includes(q)) return false;
+        if (q && !`${a.name} ${a.notes} ${a.bodyText || ''} ${tagStr} ${a.product} ${a.phone}`.toLowerCase().includes(q)) return false;
         return true;
       });
       const boardEl = document.getElementById('screeningBoard');
@@ -1940,7 +1985,7 @@ function doPost(e) {
                     <div class="absolute top-2.5 left-2.5">
                       <span class="px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[11px] font-semibold">${escapeHtml(a.product)}</span>
                     </div>
-                    ${selected ? '<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold shadow-xs">선택됨</span>' : ''}
+                    ${selected ? '<span class="card-selected-badge absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold shadow-xs">선택됨</span>' : ''}
                   </div>
                   <div class="p-3 flex-1 flex flex-col justify-between gap-2">
                     <div>
@@ -1959,6 +2004,7 @@ function doPost(e) {
                     <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-1.5">
                       <span class="text-[11px] text-slate-400 truncate font-mono">${escapeHtml(a.phone || '-')}</span>
                       <div class="flex items-center gap-1 shrink-0">
+                        <button data-edit-id="${a.id}" type="button" class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-[11px] font-semibold text-slate-600" title="연락처·메일 본문 보기">상세·메일</button>
                         ${promoteBtn}
                         <select data-card-stage="${a.id}" class="text-[11px] font-semibold rounded-md border px-2 py-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 ${STAGE_COLORS[a.stage] || 'bg-white border-slate-200'}" aria-label="단계 변경">
                           ${stageOpts}
@@ -2411,6 +2457,7 @@ function doPost(e) {
         document.getElementById('fieldModelType').value = a.modelType || '셀프캠';
         document.getElementById('fieldMediaScope').value = a.mediaScope || '전체매체';
         document.getElementById('fieldNotes').value = a.notes || '';
+        document.getElementById('fieldBodyText').value = a.bodyText || '';
         document.getElementById('fieldStartDate').value = a.startDate || '';
         document.getElementById('fieldEndDate').value = a.endDate || '';
         document.getElementById('fieldFee').value = a.fee || '';
@@ -2429,6 +2476,7 @@ function doPost(e) {
         document.getElementById('applicantModalTitle').textContent = '새 지원자 / 모델 등록';
         document.getElementById('editApplicantId').value = '';
         document.getElementById('fieldStage').value = '모집';
+        document.getElementById('fieldBodyText').value = '';
         if (state.productFilter !== 'ALL') {
           document.getElementById('fieldProduct').value = state.productFilter;
         }
@@ -2725,10 +2773,32 @@ function doPost(e) {
           const card = e.target.closest('[data-card-id]');
           if (!card) return;
           const id = card.dataset.cardId;
-          if (boardId === 'kanbanBoard') state.activeCollabId = id;
-          if (state.selectedIds.has(id)) state.selectedIds.delete(id);
-          else state.selectedIds.add(id);
-          renderCurrentTab();
+          if (boardId === 'kanbanBoard') {
+            state.activeCollabId = id;
+            const prevActive = bEl.querySelector('.kanban-card.ring-amber-400');
+            if (prevActive && prevActive !== card) prevActive.classList.remove('ring-amber-400');
+          }
+          const isSelected = state.selectedIds.has(id);
+          if (isSelected) {
+            state.selectedIds.delete(id);
+            card.classList.remove('border-indigo-500', 'ring-2', 'ring-indigo-300', 'bg-indigo-50/10');
+            card.classList.add('border-slate-200');
+            const badge = card.querySelector('.card-selected-badge');
+            if (badge) badge.remove();
+          } else {
+            state.selectedIds.add(id);
+            card.classList.remove('border-slate-200');
+            card.classList.add('border-indigo-500', 'ring-2', 'ring-indigo-300', 'bg-indigo-50/10');
+            const imgWrap = card.querySelector('.relative.w-full');
+            if (imgWrap && !imgWrap.querySelector('.card-selected-badge')) {
+              const span = document.createElement('span');
+              span.className = 'card-selected-badge absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold shadow-xs';
+              span.textContent = '선택됨';
+              imgWrap.appendChild(span);
+            }
+          }
+          updateBulkBar();
+          if (boardId === 'kanbanBoard') renderCollabWorkspace();
         });
         bEl.addEventListener('dblclick', e => {
           if (e.target.closest('a, select, button, input, label')) return;
@@ -3185,6 +3255,7 @@ function doPost(e) {
           mediaScope: document.getElementById('fieldMediaScope').value,
           tags: Array.from(state.modalTags),
           notes: document.getElementById('fieldNotes').value.trim(),
+          bodyText: document.getElementById('fieldBodyText').value.trim(),
           startDate: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? document.getElementById('fieldStartDate').value : '',
           endDate: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? document.getElementById('fieldEndDate').value : '',
           fee: COLLAB_STAGES.includes(document.getElementById('fieldStage').value) ? (Number(document.getElementById('fieldFee').value) || 0) : 0,

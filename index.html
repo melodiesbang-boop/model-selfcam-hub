@@ -1173,10 +1173,21 @@ function doPost(e) {
 
     async function pullFromGoogleSheet(silent = true) {
       if (!sheetSyncCfg.url) return;
+      let data;
       try {
-        const res = await fetch(sheetSyncCfg.url);
+        const res = await fetch(sheetSyncCfg.url, { method: 'GET', redirect: 'follow' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
+        const text = await res.text();
+        try {
+          data = JSON.parse(text);
+        } catch (parseErr) {
+          throw new Error('JSON이 아닌 응답(로그인/권한 화면)이 반환되었습니다. Apps Script 액세스 권한을 "모든 사용자"로 확인하세요.');
+        }
+      } catch (err) {
+        if (!silent) showToast('구글 시트 불러오기 실패: ' + (err.message || '웹 앱 URL 및 "모든 사용자" 권한을 확인하세요.'), 'error');
+        return;
+      }
+      try {
         if (Array.isArray(data.products) && data.products.length) {
           state.products = data.products.map(p => ({ ...p, target: Number(p.target) || 10, defaultDays: Number(p.defaultDays) || 180 }));
         }
@@ -1186,9 +1197,9 @@ function doPost(e) {
         StorageAdapter.save({ products: state.products, applicants: state.applicants, availableTags: state.availableTags });
         syncProductDropdowns();
         renderCurrentTab();
-        if (!silent) showToast('구글 시트에서 최신 데이터를 불러왔습니다.', 'success');
-      } catch (err) {
-        if (!silent) showToast('구글 시트 불러오기 실패: 웹 앱 URL을 확인하세요.', 'error');
+        if (!silent) showToast(`구글 시트에서 ${state.applicants.length}건의 최신 데이터를 불러왔습니다.`, 'success');
+      } catch (renderErr) {
+        if (!silent) showToast('시트 데이터 반영 중 오류: ' + (renderErr.message || '형식 오류'), 'error');
       }
     }
 
@@ -1571,7 +1582,14 @@ function doPost(e) {
         stage: STAGES.includes(a.stage) ? a.stage : '모집',
         tags: extracted ? extracted.tags : normalizeTags(a.tags),
         notes: extracted ? extracted.notes : String(a.notes || a['특이사항'] || ''),
-        myDriveUrl: extracted ? extracted.myDriveUrl : String(a.myDriveUrl || a.matchedDriveUrl || '').trim(),
+        myDriveUrl: (() => {
+          const direct = extracted ? extracted.myDriveUrl : String(a.myDriveUrl || a.matchedDriveUrl || '').trim();
+          if (direct) return direct;
+          const driveLink = mailLinks.find(l => /drive\.google\.com\/drive\/.*folders\//.test(l.url));
+          if (driveLink) return driveLink.url;
+          if (/drive\.google\.com\/drive\/.*folders\//.test(String(a.sourceUrl || ''))) return String(a.sourceUrl).trim();
+          return '';
+        })(),
         mailLinks,
         sourceUrl: extracted ? extracted.sourceUrl : String(a.sourceUrl || mailLinks[0]?.url || '').trim(),
         feedbacks: Array.isArray(a.feedbacks) ? a.feedbacks : []
@@ -1904,9 +1922,6 @@ function doPost(e) {
         if (q && !`${a.name} ${a.notes} ${tagStr} ${a.product} ${a.phone}`.toLowerCase().includes(q)) return false;
         return true;
       });
-      const sortF = document.getElementById('tableSortFilter').value;
-      const sortedFiltered = sortApplicants(filtered, sortF);
-
       const boardEl = document.getElementById('screeningBoard');
       boardEl.innerHTML = SCREENING_STAGES.map((stage, idx) => {
         const cards = list.filter(a => a.stage === stage);
